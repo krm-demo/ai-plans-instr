@@ -1,8 +1,12 @@
-# Test and coverage badges for any repo (JUnit or Jest)
+# Test pages and badges for any repo (JUnit or Jest)
 
-How to show a build, test and coverage badge in the README of any GitHub repo that has JUnit
-or Jest tests, without a third-party service. `plans-math` already does it; this page is the
-recipe to repeat it elsewhere.
+How to give any GitHub repo with JUnit or Jest tests its own **GitHub Pages site of test results**
+(tests, coverage, JavaDoc, and for `plans-math` a demo page with one picture per test case), with
+README badges that show the numbers and link into that site. No third-party service.
+
+The working example: **https://krm-demo.github.io/ai-plans-instr/plans-math/** (built by
+`.github/workflows/plans-math.yml` on every push to `main`). The README badges are only the
+doorway: their numbers are files on that same Pages site.
 
 ## The idea
 
@@ -19,8 +23,8 @@ recipe to repeat it elsewhere.
    [![tests](https://img.shields.io/endpoint?url=https://<owner>.github.io/<repo>/<project>/badges/tests.json)](https://<owner>.github.io/<repo>/<project>/)
    ```
 
-The same Pages site can carry the full reports (test results, coverage, JavaDoc), and the badge
-links to them.
+The site itself is the main thing: test report pages, coverage report, JavaDoc, demo pages.
+The badge numbers are two small files in it, and each badge links to the matching report.
 
 ## Where to get the numbers
 

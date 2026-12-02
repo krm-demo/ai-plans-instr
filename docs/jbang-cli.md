@@ -5,7 +5,7 @@
 (commit `afa7036`, 15 Nov 2026). Keep that branch until this is picked up again.
 
 JBang is unrelated to the CI badges that share the branch name; for those see
-[test-badges.md](test-badges.md).
+[test-pages.md](test-pages.md).
 
 ## What it is
 
