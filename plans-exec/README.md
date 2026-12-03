@@ -5,6 +5,18 @@ stages of retrievers, and stores the result. Retrievers and the `AuditEvent` rec
 here (for now the examples `PropOneEvent` and `PropTwoEvent`); `PlanInstructions`,
 `PlanExecution`, `AuditEvent`, `UnknownAuditEvent` and `AuditStatus` live in `plans-core`.
 
+## Related: plans-math (Cash-Sweep-Math)
+
+`plans-exec` is the execution side: when a plan runs, in what order, and how its state is stored
+and recovered. [`plans-math`](../plans-math/README.md) ("Balances Equilibrium", the Cash-Sweep-Math
+work) is the amount side: for a current DDA balance, which sweep status applies and how much is
+swept. They meet in `AuditStatus` (`plans-core`): its balance-driven states (LOW / HIGH balance,
+SWEPT_IN / SWEPT_OUT) correspond to the zones that `plans-math` computes and draws.
+
+The first version of this module (the PlanExecution saga state, audit events, the Postgres
+poller and the reactive stages) came out of a separate design session on 15 Nov 2026
+(PRs #3 and #4); it is not an early version of `plans-math`.
+
 ## Code
 
 | Class | Role |

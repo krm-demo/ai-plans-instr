@@ -36,6 +36,9 @@ infra/manual-tests-role.yaml    AWS one-time: the role of the workflows manual-t
 .github/workflows/manual-tests.yml  by hand: the CRUD benchmark, see plans-lambda/README.md
 .github/workflows/aurora.yml    by hand: create, start, stop, delete the databases of the benchmark
 DEPLOY.md                       step by step guide
+docs/test-pages.md             test pages (GitHub Pages) and badges for any repo with JUnit or Jest
+docs/jbang-cli.md               the JBang command line (parked)
+docs/archive.md                 work kept on archive/* branches, not merged, and why
 drain-to.sh, drain-to-java      copy this repo into another folder, see drain-to.md
 ```
 
