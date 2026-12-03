@@ -32,9 +32,11 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -202,11 +204,92 @@ class PlanJdbcClientTest {
         assertEquals(List.of(at10), plans.search(criteria("u-search", null, T0_UTC.plusHours(1))));
     }
 
+    @Test
+    @DisplayName("load: nested records come back as saved; an unknown id is empty")
+    void roundTripAndUnknownId() {
+        PlanInstructions saved = plans.save(newPlan("u-roundtrip", PlanType.ONE_TIME_INVESTMENT), "created");
+        PlanInstructions loaded = plans.load(saved.planId()).orElseThrow();
+
+        assertEquals(new DdaAccInfo("DDA-u-roundtrip", "BANK-1"), loaded.ddaAccInfo());
+        assertEquals(new InvAccInfo("INV-u-roundtrip", "OCCD-1"), loaded.invAccInfo());
+        assertEquals(Currency.getInstance("USD"), loaded.currency());
+        assertEquals(0, new BigDecimal("10.50").compareTo(loaded.thresholdInfo().thresholdMin()));
+        assertEquals("test-agent/1.0", loaded.restInfo().userAgent());
+        assertEquals("42-abc1234", loaded.restInfo().runtimeInfo().buildNumber());
+        assertEquals(Instant.parse("2026-11-15T09:00:00Z"), loaded.restInfo().runtimeInfo().startedAt());
+
+        assertEquals(Optional.empty(), plans.load(UUID.randomUUID()));
+    }
+
+    @Test
+    @DisplayName("ids sort in creation order, also when several plans share a millisecond")
+    void idsFollowCreationOrder() {
+        List<UUID> inCreationOrder = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            if (i % 5 == 0) {
+                clock.advance(Duration.ofMillis(3));   // some in the same millisecond, some later
+            }
+            inCreationOrder.add(plans.save(newPlan("u-order-" + i, PlanType.RECURRING_INVESTMENT), "created").planId());
+        }
+        List<UUID> sortedById = jdbc.sql("""
+                        SELECT id FROM plan_instructions WHERE payload ->> 'userId' LIKE 'u-order-%' ORDER BY id""")
+                .query(UUID.class).list();
+        assertEquals(inCreationOrder, sortedById);
+    }
+
+    @Test
+    @DisplayName("search: filters by type, status, accounts and currency combine; newest first")
+    void searchCombinesFilters() {
+        PlanInstructions a = plans.save(newPlan("u-filter", PlanType.RECURRING_INVESTMENT), "created");
+        clock.advance(Duration.ofMinutes(1));
+        PlanInstructions b = plans.save(newPlan("u-filter", PlanType.ONE_TIME_INVESTMENT), "created");
+        clock.advance(Duration.ofMinutes(1));
+        PlanInstructions c = plans.save(newPlan("u-filter", PlanType.RECURRING_INVESTMENT), "created");
+        clock.advance(Duration.ofMinutes(1));
+        c = plans.save(withStatus(c, PlanStatus.PAUSED), "paused");
+
+        assertEquals(ids(c, b, a), ids(plans.search(filter(null, null, null))));
+        assertEquals(ids(c, a), ids(plans.search(filter(Set.of(PlanType.RECURRING_INVESTMENT), null, null))));
+        assertEquals(ids(c), ids(plans.search(filter(null, Set.of(PlanStatus.PAUSED), null))));
+        assertEquals(ids(c, b, a), ids(plans.search(new PlanSearchCriteria(null, null, null, null,
+                "DDA-u-filter", "INV-u-filter", null, null, null, null))));
+        assertEquals(List.of(), plans.search(filter(null, null, Currency.getInstance("EUR"))));
+    }
+
+    @Test
+    @DisplayName("search: limit and offset page through the results, newest first")
+    void searchPages() {
+        List<UUID> created = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            created.add(plans.save(newPlan("u-page", PlanType.REBALANCING), "created").planId());
+            clock.advance(Duration.ofHours(1));
+        }
+        assertEquals(List.of(created.get(4), created.get(3)), ids(plans.search(page(2, 0))));
+        assertEquals(List.of(created.get(2), created.get(1)), ids(plans.search(page(2, 2))));
+        assertEquals(List.of(created.get(0)), ids(plans.search(page(2, 4))));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private String reasonOf(UUID planId) {
         return jdbc.sql("SELECT last_updated_reason FROM plan_instructions WHERE id = :id")
                 .param("id", planId).query(String.class).single();
+    }
+
+    private static PlanSearchCriteria filter(Set<PlanType> types, Set<PlanStatus> statuses, Currency currency) {
+        return new PlanSearchCriteria("u-filter", types, statuses, currency, null, null, null, null, null, null);
+    }
+
+    private static PlanSearchCriteria page(int limit, int offset) {
+        return new PlanSearchCriteria("u-page", null, null, null, null, null, null, null, limit, offset);
+    }
+
+    private static List<UUID> ids(List<PlanInstructions> plans) {
+        return plans.stream().map(PlanInstructions::planId).toList();
+    }
+
+    private static List<UUID> ids(PlanInstructions... plans) {
+        return ids(List.of(plans));
     }
 
     private static PlanSearchCriteria criteria(String userId, LocalDateTime createdFrom, LocalDateTime createdTo) {
