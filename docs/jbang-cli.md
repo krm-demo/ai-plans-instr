@@ -1,8 +1,8 @@
 # JBang command line (parked)
 
-**Status:** parked. Nothing of it is on `main`. The code lives only on the branch
-[`ci-badges-jbang`](https://github.com/krm-demo/ai-plans-instr/tree/ci-badges-jbang)
-(commit `afa7036`, 15 Nov 2026). Keep that branch until this is picked up again.
+**Status:** parked. Nothing of it is on `main`. The code is kept on the branch
+[`archive/ci-badges-jbang`](https://github.com/krm-demo/ai-plans-instr/tree/archive/ci-badges-jbang)
+(commit `afa7036`, 15 Nov 2026); see [archive.md](archive.md).
 
 JBang is unrelated to the CI badges that share the branch name; for those see
 [test-pages.md](test-pages.md).

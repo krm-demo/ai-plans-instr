@@ -52,7 +52,7 @@ jq '{schemaVersion: 1, label: "coverage", message: "\(.total.lines.pct)%",
   together with the demo page. The Open Test Reporting XML becomes HTML pages with one picture
   per test case. `.github/workflows/plans-math.yml` commits everything to the `gh-pages` branch.
   See [plans-math/README.md](../plans-math/README.md) for the badges.
-- **`ci-report.py` (parked, branch `ci-badges-jbang`).** A standard-library Python script that
+- **`ci-report.py` (parked, branch `archive/ci-badges-jbang`, see [archive.md](archive.md)).** A standard-library Python script that
   reads Surefire XML and JaCoCo XML and writes the two badges, a one-page report and a Markdown
   summary for the run. Not tied to one project, so it is the better base for other JUnit repos.
   Its `ci.yml` publishes through GitHub Actions Pages instead of the `gh-pages` branch.
