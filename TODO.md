@@ -32,7 +32,21 @@ for others.
 `build.yml` compiles `core-utils-badges` from its sources at `CORE_UTILS_REF`, because it is not on Maven Central yet
 (see TODO 2 of krm-demo/core-utils). After its public release, use `io.github.krm-demo:core-utils-badges` instead.
 
-## 5. Parked
+## 5. plans-dashboard (PR #16, draft)
+
+Live at http://52.55.118.132/ (EC2 stack `plans-dashboard`, `infra/plans-dashboard-ec2.yaml`; every push to
+`plans-dashboard` or `main` that touches it redeploys, `.github/workflows/dashboard-deploy.yml`). The instance stops
+itself after an hour with no page open: start it in the console, the address stays.
+
+Next:
+- Debug the layout live (the point of the hollow mock).
+- Feed it from the test bank's December calendar instead of random amounts.
+- Real executions: `PlanExecution` needs the fields the mock invents (`startedAt`, `finishedAt`, retries, waits);
+  `plans-exec` publishes `ExecutionView`s; with several replicas, fan out by Postgres `LISTEN/NOTIFY` (no sticky
+  sessions needed: every connection starts with a snapshot).
+- Many rows: an SVG variant of Main / Amount-Scale (focus + context).
+
+## 6. Parked
 
 - The JBang command line: [docs/jbang-cli.md](docs/jbang-cli.md).
 - Ideas for `plans-exec`, not built:
