@@ -82,6 +82,7 @@ final class BenchReport {
           .append("S3 has no search at all: it stores and returns objects by key).\n\n");
 
         md.append(HOW_TO_READ);
+        md.append(BenchCost.markdown(ordered));
 
         // ---- the details, local and cloud apart
         section(md, "Local databases (in the JVM of the test)", BenchTarget.Kind.LOCAL);

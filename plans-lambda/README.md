@@ -56,7 +56,23 @@ For every operation the report gives *count*, *total*, *ops/s*, and the percenti
 
 ### Cost
 
-Aurora pauses itself after 15 idle minutes; paused it costs only its storage, plus about
-$3.6/month for its public IPv4 and $0.40 for the password in Secrets Manager. DynamoDB on demand
-costs nothing idle; a run of 10 000 plans costs well under a cent. S3: about 20 000 PUTs and
-13 000 GET/HEADs per run, roughly $0.11; the bucket is empty between runs (leftovers expire after a day).
+**Not free.** Every run of 10 000 plans costs about **$0.25–0.45** in AWS, and the stack costs
+about **$4 a month** while it exists, run or not. The report of each run (`summary.md`, on the
+summary page of the run) works out what that run cost from the operations it made
+(`BenchCost`). Prices: us-east-1, on demand, 2026-12-04.
+
+| what | per run of 10 000 plans | while the stack exists |
+|---|--:|--:|
+| Aurora Serverless v2: 0.5–2 ACU × (the run + 15 idle minutes until it pauses) at $0.12 per ACU-hour, I/O $0.20 per million | ~$0.05–0.25 | storage $0.10 per GB-month (cents) |
+| Aurora's public IPv4 address, $0.005 an hour | — | ~$3.65 a month |
+| the Aurora password in Secrets Manager | — | $0.40 a month |
+| DynamoDB on demand: 30 000 writes × 3 write units (table + 2 indexes) at $0.625 per million; reads cost a fraction of a cent | ~$0.06 | nothing (the benchmark deletes its items) |
+| S3: 20 000 PUTs at $0.005 per 1 000 (≈ $0.10), 11 000 GET/HEADs at $0.0004 per 1 000, DELETEs free | ~$0.10 | nothing (the bucket is emptied; leftovers expire after a day) |
+| data out of AWS to the runner: some tens of MB | ~$0 (first 100 GB a month are free) | — |
+
+The cost grows with the number of plans (`plans` input of the workflow): 1 000 plans cost a
+tenth. The workflow **aurora** → `down` deletes the stack and with it the monthly part.
+
+**When to run it.** The same code against the same AWS services gives about the same numbers
+(only the runner's distance to AWS moves *ping*, and every cloud line with it). Run it again
+when something changes: the code, the region, the capacity settings, an AWS release.
