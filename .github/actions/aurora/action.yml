@@ -85,8 +85,19 @@ runs:
             SUBNETS=$(aws ec2 describe-subnets --filters Name=vpc-id,Values=$VPC Name=default-for-az,Values=true \
                         --query 'Subnets[].SubnetId' --output text | tr '\t' ',')
             echo "default VPC $VPC, subnets $SUBNETS"
-            aws cloudformation deploy --stack-name "$STACK" --template-file "$TEMPLATE" \
-              --parameter-overrides VpcId=$VPC SubnetIds=$SUBNETS --no-fail-on-empty-changeset
+            if ! aws cloudformation deploy --stack-name "$STACK" --template-file "$TEMPLATE" \
+                   --parameter-overrides VpcId=$VPC SubnetIds=$SUBNETS --no-fail-on-empty-changeset; then
+              echo "::group::why: the failed resources of $STACK (newest first)"
+              aws cloudformation describe-stack-events --stack-name "$STACK" --max-items 40 \
+                --query "StackEvents[?contains(ResourceStatus, 'FAILED')].[Timestamp, LogicalResourceId, ResourceStatus, ResourceStatusReason]" \
+                --output text || true
+              echo "::endgroup::"
+              REASON=$(aws cloudformation describe-stack-events --stack-name "$STACK" --max-items 40 \
+                --query "StackEvents[?contains(ResourceStatus, 'FAILED') && ResourceStatusReason != null] | [-1].ResourceStatusReason" \
+                --output text 2>/dev/null || true)
+              echo "::error::$STACK could not be deployed: ${REASON:-see the group above}"
+              exit 1
+            fi
             start_if_stopped
             ;;
           start)
