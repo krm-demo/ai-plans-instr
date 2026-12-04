@@ -1,7 +1,7 @@
 package org.krmdemo.plansinstr.dashboard.web;
 
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
-import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
@@ -106,7 +106,8 @@ public final class StateChartSvg {
         ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
         resolver.setTemplateMode(TemplateMode.XML);
         resolver.setCharacterEncoding("UTF-8");
-        TemplateEngine engine = new TemplateEngine();
+        // Spring's engine: SpEL expressions (the plain TemplateEngine needs OGNL, which the starter leaves out)
+        SpringTemplateEngine engine = new SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
 
         Map<String, String> hrefs = new LinkedHashMap<>();
