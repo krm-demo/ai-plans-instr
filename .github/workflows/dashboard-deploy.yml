@@ -65,23 +65,31 @@ jobs:
             21
           cache: maven
 
-      - uses: actions/cache@v4
+      # th-tool is not on Maven Central yet: it is built from the sources of krm-demo/core-utils at a pinned commit
+      # (Gradle, Java 25), as krm-demo.org does. Its Gradle caches make a second build take seconds.
+      - uses: actions/checkout@v4
         with:
-          path: ~/.jbang
-          key: jbang-th-tool-${{ runner.os }}-v1
+          repository: krm-demo/core-utils
+          ref: 2ef9e0fe002177b3d06fd05c73fbdec72e254126   # krm-demo/core-utils, 4 Dec 2026
+          path: .core-utils
 
-      # build-info of the sse-app: th-tool (krm-demo/core-utils) renders plans-dashboard/src/build/build-info.properties
-      # into the jar's resources. If it fails, the page says "local build" and the deploy goes on.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      # build-info of the sse-app: th-tool renders plans-dashboard/src/build/build-info.properties into the jar's
+      # resources. If it fails, the page says "local build" and the deploy goes on.
       - name: Build-info (th-tool)
         continue-on-error: true
         run: |
+          (cd .core-utils && JAVA_HOME="$JAVA_HOME_25_X64" ./gradlew -q :th-tool:installDist)
           export COMMIT_TIME="$(git log -1 --format=%cI)"
           export COMMIT_SUBJECT="$(git log -1 --format=%s)"
           export COMMIT_AUTHOR="$(git log -1 --format=%an)"
           OUT=plans-dashboard/src/main/resources/META-INF/plans-dashboard/build-info.properties
           mkdir -p "$(dirname "$OUT")"
-          curl -Ls https://sh.jbang.dev | JAVA_HOME="$JAVA_HOME_25_X64" bash -s - \
-              th-tool@krm-demo/core-utils process plans-dashboard/src/build/build-info.properties --output "$OUT"
+          "$JAVA_HOME_25_X64/bin/java" -cp ".core-utils/th-tool/build/install/th-tool/lib/*" \
+              org.krmdemo.thtool.ThymeleafTool process plans-dashboard/src/build/build-info.properties --output "$OUT"
           cat "$OUT"
 
       - name: Build the jar

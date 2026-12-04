@@ -53,7 +53,7 @@ public record RuntimeInfo(
     public static RuntimeInfo detect(boolean lookupCloud) {
         var rt = ManagementFactory.getRuntimeMXBean();
         Instant startedAt = Instant.ofEpochMilli(rt.getStartTime());
-        String host = hostName();
+        String host = localHostName();
         String java = Runtime.version() + " · " + System.getProperty("java.vendor", "");
         String os = System.getProperty("os.name", "") + " " + System.getProperty("os.version", "")
                 + " · " + System.getProperty("os.arch", "");
@@ -153,7 +153,7 @@ public record RuntimeInfo(
         return HttpClient.newBuilder().connectTimeout(TIMEOUT).version(HttpClient.Version.HTTP_1_1).build();
     }
 
-    private static String hostName() {
+    private static String localHostName() {
         try {
             return InetAddress.getLocalHost().getHostName();
         } catch (Exception e) {
