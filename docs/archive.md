@@ -18,7 +18,7 @@ Java code still uses `com.example.plans`.
 
 | Part | Files | Notes |
 |---|---|---|
-| CI with coverage and a report site | `.github/workflows/ci.yml`, `.github/scripts/ci-report.py` | build, tests, JaCoCo, badges and a report page on GitHub Pages (via GitHub Actions Pages, unlike `plans-math`'s `gh-pages` branch). See [test-pages.md](test-pages.md). It would replace `pr-build.yml`. |
+| CI with coverage and a report site | `.github/workflows/ci.yml`, `.github/scripts/ci-report.py` | build, tests, JaCoCo, badges and a report page on GitHub Pages (via GitHub Actions Pages, unlike `plans-math`'s `gh-pages` branch). See [test-pages.md](test-pages.md). Superseded by `build.yml` and `core-utils-badges` (#14). |
 | AWS deploy on every push to `main` | `ci.yml`, `.github/workflows/release.yml`, `infra/github-oidc.yaml`, `infra/template.yaml` | moves `sam deploy` and the database migration from the release workflow to `ci.yml` (switched on by hand); the AWS role then trusts pushes to `main` instead of release tags, and the stack outputs `SearchFunctionName` for a check after deploying. The release only publishes to Maven Central and attaches the jars to the GitHub release. These files belong together: taking `release.yml` alone would stop deployments. |
 | Release steps | `DEPLOY.md` (section B. Maven Central) | the one-time `gpg` and `gh secret set` commands for publishing |
 | Build | `pom.xml`, `plans-core/pom.xml` | sources and javadoc jars in every build, Postgres binaries pinned (`postgres.binaries.version`) |

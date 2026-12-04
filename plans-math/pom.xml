@@ -15,8 +15,6 @@
     <description>The math of the plans, as a library: Balances Equilibrium draws the swept amount per current balance as an SVG without JavaScript</description>
 
     <properties>
-        <jacoco.version>0.8.14</jacoco.version>
-        <open-test-reporting.version>0.2.5</open-test-reporting.version>
         <!-- where JUnit writes the Open Test Reporting XML (the workflow passes the actual file, see plans-math.yml) -->
         <otr.xml>${project.build.directory}/open-test-report/open-test-report.xml</otr.xml>
         <otr.html>${project.build.directory}/open-test-report/index.html</otr.html>
@@ -40,39 +38,11 @@
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Writes the Open Test Reporting XML (with the pictures the tests publish), see junit-platform.properties. -->
-        <dependency>
-            <groupId>org.junit.platform</groupId>
-            <artifactId>junit-platform-reporting</artifactId>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
     <build>
         <finalName>plans-math</finalName>
         <plugins>
-            <!-- Coverage of the tests: target/site/jacoco (HTML, XML, CSV), published on GitHub Pages. -->
-            <plugin>
-                <groupId>org.jacoco</groupId>
-                <artifactId>jacoco-maven-plugin</artifactId>
-                <version>${jacoco.version}</version>
-                <executions>
-                    <execution>
-                        <id>prepare-agent</id>
-                        <goals>
-                            <goal>prepare-agent</goal>
-                        </goals>
-                    </execution>
-                    <execution>
-                        <id>report</id>
-                        <phase>verify</phase>
-                        <goals>
-                            <goal>report</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -140,10 +110,9 @@
 
             <!--
               exec:java@docs writes the pictures of the README into target/pages/plans-math/svg (published on GitHub Pages).
-              exec:java@open-test-html turns the Open Test Reporting XML into one HTML page (with the pictures);
-              run it after the tests (from the repo root):
+              exec:java@open-test-html (from the parent) turns the Open Test Reporting XML into one HTML page.
+              From the repo root:
                 mvn -pl plans-math compile exec:java@docs
-                mvn -pl plans-math exec:java@open-test-html -Dotr.xml=... -Dotr.html=...
             -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
@@ -179,31 +148,7 @@
                             </arguments>
                         </configuration>
                     </execution>
-                    <execution>
-                        <id>open-test-html</id>
-                        <goals>
-                            <goal>java</goal>
-                        </goals>
-                        <configuration>
-                            <includePluginDependencies>true</includePluginDependencies>
-                            <includeProjectDependencies>false</includeProjectDependencies>
-                            <mainClass>org.opentest4j.reporting.cli.ReportingCli</mainClass>
-                            <arguments>
-                                <argument>html-report</argument>
-                                <argument>--output</argument>
-                                <argument>${otr.html}</argument>
-                                <argument>${otr.xml}</argument>
-                            </arguments>
-                        </configuration>
-                    </execution>
                 </executions>
-                <dependencies>
-                    <dependency>
-                        <groupId>org.opentest4j.reporting</groupId>
-                        <artifactId>open-test-reporting-cli</artifactId>
-                        <version>${open-test-reporting.version}</version>
-                    </dependency>
-                </dependencies>
             </plugin>
 
         </plugins>

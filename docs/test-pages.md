@@ -4,8 +4,9 @@ How to give any GitHub repo with JUnit or Jest tests its own **GitHub Pages site
 (tests, coverage, JavaDoc, and for `plans-math` a demo page with one picture per test case), with
 README badges that show the numbers and link into that site. No third-party service.
 
-The working example: **https://krm-demo.github.io/ai-plans-instr/plans-math/** (built by
-`.github/workflows/plans-math.yml` on every push to `main`). The README badges are only the
+The working examples: **https://krm-demo.github.io/ai-plans-instr/main/** (every module) and
+**https://krm-demo.github.io/ai-plans-instr/plans-math/** (a demo page), built by `.github/workflows/build.yml`
+on every push to `main`. The README badges are only the
 doorway: their numbers are files on that same Pages site.
 
 ## The idea
@@ -47,30 +48,34 @@ jq '{schemaVersion: 1, label: "coverage", message: "\(.total.lines.pct)%",
 
 ## What exists in this repo
 
-- **`plans-math` (live, on `main`).** JUnit Jupiter and JaCoCo. `DemoPage.java` reads the
-  Surefire reports and `jacoco.csv` and writes `badges/tests.json` and `badges/coverage.json`
-  together with the demo page. The Open Test Reporting XML becomes HTML pages with one picture
-  per test case. `.github/workflows/plans-math.yml` commits everything to the `gh-pages` branch.
-  See [plans-math/README.md](../plans-math/README.md) for the badges.
-- **`ci-report.py` (parked, branch `archive/ci-badges-jbang`, see [archive.md](archive.md)).** A standard-library Python script that
-  reads Surefire XML and JaCoCo XML and writes the two badges, a one-page report and a Markdown
-  summary for the run. Not tied to one project, so it is the better base for other JUnit repos.
-  Its `ci.yml` publishes through GitHub Actions Pages instead of the `gh-pages` branch.
+- **Every module (live, on `main`).** The parent `pom.xml` gives every module JaCoCo, the Open Test Reporting XML
+  of JUnit and `exec:java@open-test-html` (XML to HTML). [`.github/workflows/build.yml`](../.github/workflows/build.yml)
+  runs `mvn verify javadoc:javadoc` on every pull request and every push to `main`, and
+  [`.github/scripts/pages.sh`](../.github/scripts/pages.sh) assembles `main/<module>/` with `tests/`, `coverage/`,
+  `apidocs/` and `badges/`. The badges come from **`core-utils-badges`** of
+  [krm-demo/core-utils](https://github.com/krm-demo/core-utils): until it is on Maven Central, the workflow compiles
+  its sources (JDK only, a few seconds) at a pinned commit (`CORE_UTILS_REF`) and runs
+  `org.krmdemo.badges.BadgeEndpoints <output dir> <JUnit XML dir> <JaCoCo XML file>`. Pull requests get the site as
+  the downloadable artifact `pages`.
+- **`plans-math`** adds a demo page (`DemoPage.java`, Thymeleaf) with one picture per test case, kept at
+  `/plans-math/`.
+- **`ci-report.py` (parked, branch `archive/ci-badges-jbang`, see [archive.md](archive.md)).** A standard-library
+  Python script with the same purpose, from before `core-utils-badges` existed.
 
 ## Pitfalls
 
-- **One Pages site per repo.** Give every project its own folder (`plans-math/`, `plans-core/`, …).
-  `plans-math.yml` currently publishes with `force_orphan: true` and a whole `./site`, so it
-  **replaces the entire `gh-pages` branch** on every run. A second project publishing there would
-  be wiped. Before adding one, change it to `destination_dir: plans-math` with `keep_files: true`
-  (or let one workflow publish all projects).
-- **One Pages source.** In Settings > Pages it is either "Deploy from a branch" (`gh-pages`, used by
-  `plans-math`) or "GitHub Actions" (used by the parked `ci.yml`), not both. Pick one for all projects.
+- **One Pages site per repo.** Give every project its own folder (`main/<module>/`, `plans-math/`). Here one
+  workflow writes the whole site, so it can replace the `gh-pages` branch on every run (`force_orphan: true`,
+  which also stops old pictures piling up in its history). With several writers (as in `core-utils`, where
+  releases add their own folders), each must replace only its own folder and keep the rest.
+- **One Pages source.** In Settings > Pages it is either "Deploy from a branch" (`gh-pages`, used here and in
+  `core-utils`) or "GitHub Actions" (used by the parked `ci.yml`), not both.
 - **Public URL.** shields.io fetches the JSON anonymously, so the Pages site must be public.
   For a private repo, use a public Gist or another public place for the two JSON files.
 - **Caching.** shields.io caches the badge for a few minutes; a new number does not show at once.
-- **Red builds.** Write the badges with `if: always()` (or from a step that runs after failing
-  tests) so a failing build shows "3 failed" instead of keeping the old green number.
+- **Red builds.** Let the tests fail without stopping the build (`-Dmaven.test.failure.ignore=true`), publish the
+  reports and badges, and fail the workflow afterwards; then a failing build shows "1 failed" instead of keeping the
+  old green number. `build.yml` does this.
 
 ## For other repos
 
