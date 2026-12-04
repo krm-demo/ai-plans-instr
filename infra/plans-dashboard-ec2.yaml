@@ -3,7 +3,9 @@ Description: >
   plans-dashboard on one EC2 instance (Amazon Linux 2023, arm64, no license fee), redeployed by GitHub Actions
   (.github/workflows/dashboard-deploy.yml): the workflow uploads the jar to the bucket and restarts the service
   through SSM. No SSH: port 22 stays closed; a shell is "aws ssm start-session --target <instance>".
-  Deploy with the service role plans-dashboard-cfn (RoleARN) and CAPABILITY_NAMED_IAM.
+  Caddy in front gets and renews the Let's Encrypt certificates of the two names and proxies to the app on 8080.
+  Account 560574854768 (the krm-demo experiments account); deployed by the same workflow with the role
+  krm-demo-github-infra (infra/github-oidc-role.yaml).
 
 Parameters:
   InstanceType:
@@ -12,16 +14,16 @@ Parameters:
   ImageId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
-  GitHubRepo:
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Default: Z0651697297T95EMM2Q4O
+    Description: the zone of krm-demo.org
+  DomainName:
     Type: String
-    Default: krm-demo/ai-plans-instr
-  GitHubRepoWithIds:
+    Default: plans-dashboard.krm-demo.org
+  AdminDomainName:
     Type: String
-    Default: krm-demo@149853618/ai-plans-instr@1458467325
-    Description: the same repo in GitHub's newer OIDC subject format (owner@ownerId/repo@repoId)
-  GitHubOidcProviderArn:
-    Type: String
-    Description: the account's existing token.actions.githubusercontent.com provider
+    Default: admin.plans-dashboard.krm-demo.org
   CidrHttp:
     Type: String
     Default: 0.0.0.0/0
@@ -75,9 +77,10 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupName: plans-dashboard-http
-      GroupDescription: plans-dashboard, HTTP only (no SSH; use SSM)
+      GroupDescription: plans-dashboard, HTTP and HTTPS only (no SSH; use SSM)
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref CidrHttp }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref CidrHttp }
 
   Instance:
     Type: AWS::EC2::Instance
@@ -111,15 +114,47 @@ Resources:
           User=dashboard
           WorkingDirectory=/opt/plans-dashboard
           ExecStartPre=/usr/bin/aws s3 cp --region ${AWS::Region} s3://${ArtifactBucket}/plans-dashboard.jar /opt/plans-dashboard/app.jar
-          ExecStart=/usr/bin/java -Xms128m -Xmx768m -jar /opt/plans-dashboard/app.jar --server.port=80
-          AmbientCapabilities=CAP_NET_BIND_SERVICE
+          ExecStart=/usr/bin/java -Xms128m -Xmx768m -jar /opt/plans-dashboard/app.jar --server.port=8080 --server.address=127.0.0.1
           Restart=always
           RestartSec=10
 
           [Install]
           WantedBy=multi-user.target
           UNIT
+
+          # Caddy: HTTPS with automatic Let's Encrypt certificates; SSE streams are passed through unbuffered
+          curl -fsSL -o /usr/local/bin/caddy "https://caddyserver.com/api/download?os=linux&arch=arm64"
+          chmod +x /usr/local/bin/caddy
+          mkdir -p /etc/caddy /var/lib/caddy
+          cat > /etc/caddy/Caddyfile <<'CADDY'
+          ${DomainName} {
+              encode gzip
+              reverse_proxy 127.0.0.1:8080 {
+                  flush_interval -1
+              }
+          }
+          ${AdminDomainName} {
+              respond "plans-dashboard admin: coming soon (health of the SSE replica set)" 200
+          }
+          CADDY
+          cat > /etc/systemd/system/caddy.service <<'UNIT'
+          [Unit]
+          Description=Caddy (HTTPS for ${DomainName})
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Environment=XDG_DATA_HOME=/var/lib/caddy XDG_CONFIG_HOME=/var/lib/caddy
+          ExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile
+          ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile
+          Restart=always
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
           systemctl daemon-reload
+          systemctl enable --now caddy
           systemctl enable --now plans-dashboard || true
 
   Address:
@@ -150,52 +185,32 @@ Resources:
       AlarmActions:
         - !Sub arn:aws:automate:${AWS::Region}:ec2:stop
 
-  DeployRole:
-    Type: AWS::IAM::Role
+  DashboardRecord:
+    Type: AWS::Route53::RecordSet
     Properties:
-      RoleName: plans-dashboard-deploy
-      Description: GitHub Actions of krm-demo/ai-plans-instr upload the jar and restart the service
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal: { Federated: !Ref GitHubOidcProviderArn }
-            Action: sts:AssumeRoleWithWebIdentity
-            Condition:
-              StringEquals:
-                token.actions.githubusercontent.com:aud: sts.amazonaws.com
-              StringLike:
-                token.actions.githubusercontent.com:sub:
-                  - !Sub repo:${GitHubRepo}:ref:refs/heads/main
-                  - !Sub repo:${GitHubRepo}:ref:refs/heads/plans-dashboard
-                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/main
-                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/plans-dashboard
-      Policies:
-        - PolicyName: deploy
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: s3:PutObject
-                Resource: !Sub ${ArtifactBucket.Arn}/plans-dashboard.jar
-              - Effect: Allow
-                Action: ssm:SendCommand
-                Resource:
-                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
-                  - !Sub arn:aws:ssm:${AWS::Region}::document/AWS-RunShellScript
-              - Effect: Allow
-                Action: [ ssm:GetCommandInvocation, ssm:ListCommandInvocations ]
-                Resource: '*'
-              - Effect: Allow
-                Action: cloudformation:DescribeStacks
-                Resource: !Ref AWS::StackId
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      TTL: '300'
+      ResourceRecords: [ !Ref Address ]
+
+  AdminRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref AdminDomainName
+      Type: A
+      TTL: '300'
+      ResourceRecords: [ !Ref Address ]
 
 Outputs:
   Url:
-    Value: !Sub http://${Address}/
+    Value: !Sub https://${DomainName}/
+  AdminUrl:
+    Value: !Sub https://${AdminDomainName}/
+  PublicIp:
+    Value: !Ref Address
   InstanceId:
     Value: !Ref Instance
   Bucket:
     Value: !Ref ArtifactBucket
-  DeployRoleArn:
-    Value: !GetAtt DeployRole.Arn
