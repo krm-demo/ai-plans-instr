@@ -1,0 +1,72 @@
+# plans-dashboard
+
+A live page of `PlanExecution`s: **executed**, **being executed** and **to be executed**, in four views, driven by
+Server-Sent Events. For now a scripted *hollow mock* feeds it, so this module is about the layout only; the reactive
+pipeline of `plans-exec` is not part of it yet.
+
+```
+mvn -pl plans-dashboard -am spring-boot:run     # or: java -jar plans-dashboard/target/plans-dashboard-*.jar
+open http://localhost:8080/#timeline              # the fragment picks the view; none: Main
+```
+
+## Views
+
+| View | Layout | Content | Built as |
+|---|---|---|---|
+| Main | static | live | an HTML table, one row per execution |
+| Amount-Scale | static | live | HTML; the threshold band, x, A and L as positions on one scale |
+| Time-Line | moves | live | HTML; one lane per plan, moving right to left |
+| State-chart | static | live | the `AuditStatus` SVG of `plans-core`, with a count on every status |
+
+One view at a time, as tabs. A tab is a plain link to `#main`, `#scale`, `#timeline` or `#chart`; CSS `:target`
+shows that view (`body:has(#scale:target) #scale { display: block }`), and with no fragment the default, Main. No
+JavaScript, no cookie, nothing sent to the server: the fragment stays in the browser. So a view can be bookmarked
+or shared, and Back returns to the previous view. All four views are in the page and get every event, so a switch
+shows current data at once.
+
+## How it is built: Java renders, CSS positions, a little JavaScript binds
+
+- **Thymeleaf** renders the whole layout with empty placeholders: `[data-text=k]` for texts and one `<template>` per
+  view for new rows. The Time-Line's per-slot CSS rules are generated too.
+- **Java** computes everything an event shows (`RowRenderer`): formatted texts, and plain numbers for positions.
+- **CSS** turns numbers into positions, for example
+  `left: calc((var(--x) - var(--min)) / var(--range) * 100%)` on the Amount-Scale.
+- **`dashboard.js`** (about 120 lines) only opens the `EventSource` and copies texts and CSS custom properties into
+  the placeholders. A changed text turns briefly, like a split-flap board.
+
+**Time-Line: HTML, not SVG.** Every bar is placed once, in seconds since the origin (`--s`, `--e`, `--due`). Its lane's
+track then moves as a whole with `transform: translateX(…var(--now)…)`. A transform is done by the compositor, with
+no layout, so one `--now` per tick moves every bar smoothly (with `transition: linear` over one tick). In SVG, the
+same thing needs either a `transform` attribute updated per lane, or geometry as CSS properties (`x`, `width`), and
+browsers don't support those equally well. HTML is as simple, and it's portable.
+
+**Scaling with many rows** (not built): `RowModel` is only text plus numbers, so a later SVG view (a row becomes a
+line, focus + context) can bind the same events.
+
+## Events (`GET /events`)
+
+Every event fixes part of the page completely, so **the last event received wins**:
+
+| Event | Data | Fixes |
+|---|---|---|
+| `snapshot` | the clock, the summary, all rows | the whole page; sent first on every (re)connect |
+| `execution` | `seq`, `execution` (the full `ExecutionView`), `row` (what the page binds) | one row in every view |
+| `evicted` | `seq`, `key` | removes an old executed row (only the newest `keep-executed` stay) |
+| `summary` | counts per status and phase, the amount scale | the counters, the state-chart badges, the scale |
+| `clock` | the time | the Time-Line's `--now` |
+
+`ExecutionView` is the first draft of what the real pipeline will emit. It has fields `PlanExecution` doesn't have
+yet, which the mock invents: `startedAt`, `finishedAt`, `retries`, `delays` (throttle and retry waits), and the three
+amounts the retrievers report (`currentBalance` x, `sweptInMax` A, `sweptOutMax` L).
+
+`ExecutionBoard` takes the snapshot and subscribes to the live changes under one lock, so nothing is lost or
+repeated between them. A subscriber that falls 4096 events behind is dropped. Its browser reconnects and gets a
+fresh snapshot.
+
+## The hollow mock
+
+`MockSimulation` plays a few plans on a simulated clock. It's deterministic for a seed. Each execution goes
+through `AuditStatus`'s own transitions (`balance`, `checkPassed`, `swept`, `failure`), with random throttle waits,
+retries with back-off, and a few failures and timeouts. When one ends, the next one of its plan is scheduled.
+`HollowMockRunner` moves the clock every `tick` by `tick × speed`, and on start it plays a `warmup` at once.
+The settings are in `application.yml` under `plans.dashboard`.

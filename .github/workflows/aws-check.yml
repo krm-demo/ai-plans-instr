@@ -1,0 +1,33 @@
+name: aws-check
+run-name: which AWS account, from ${{ github.ref_name }}
+
+# Run by hand: shows what the experiments role sees in account 560574854768 (identity, DNS zones, default VPC).
+# The role comes from infra/github-oidc-role.yaml (stack krm-demo-github-bootstrap, created once in the console).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ plans-dashboard ]
+    paths: [ .github/workflows/aws-check.yml ]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::560574854768:role/krm-demo-github-infra
+          aws-region: us-east-1
+      - name: Identity, zones, network
+        run: |
+          set -x
+          aws sts get-caller-identity
+          aws route53 list-hosted-zones --query 'HostedZones[].[Name,Id,Config.PrivateZone]' --output table
+          aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[].VpcId' --output text
+          aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE \
+              --query 'StackSummaries[].StackName' --output text
+          aws iam list-open-id-connect-providers --output text

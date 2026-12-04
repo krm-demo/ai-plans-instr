@@ -1,0 +1,216 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  plans-dashboard on one EC2 instance (Amazon Linux 2023, arm64, no license fee), redeployed by GitHub Actions
+  (.github/workflows/dashboard-deploy.yml): the workflow uploads the jar to the bucket and restarts the service
+  through SSM. No SSH: port 22 stays closed; a shell is "aws ssm start-session --target <instance>".
+  Caddy in front gets and renews the Let's Encrypt certificates of the two names and proxies to the app on 8080.
+  Account 560574854768 (the krm-demo experiments account); deployed by the same workflow with the role
+  krm-demo-github-infra (infra/github-oidc-role.yaml).
+
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t4g.small
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Default: Z0651697297T95EMM2Q4O
+    Description: the zone of krm-demo.org
+  DomainName:
+    Type: String
+    Default: plans-dashboard.krm-demo.org
+  AdminDomainName:
+    Type: String
+    Default: admin.plans-dashboard.krm-demo.org
+  CidrHttp:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: who may open the page (fake data only)
+
+Resources:
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub plans-dashboard-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-jars
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 7 }
+      VersioningConfiguration: { Status: Enabled }
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: plans-dashboard-ec2
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: read-jar
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${ArtifactBucket.Arn}/*
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: plans-dashboard-ec2
+      Roles: [ !Ref InstanceRole ]
+
+  HttpSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: plans-dashboard-http
+      GroupDescription: plans-dashboard, HTTP and HTTPS only (no SSH; use SSM)
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref CidrHttp }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref CidrHttp }
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref ImageId
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [ !GetAtt HttpSecurityGroup.GroupId ]
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 8, VolumeType: gp3, Encrypted: true }
+      Tags:
+        - { Key: Name, Value: plans-dashboard }
+        - { Key: App, Value: plans-dashboard }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y java-21-amazon-corretto-headless
+          useradd --system --home /opt/plans-dashboard --shell /sbin/nologin dashboard || true
+          mkdir -p /opt/plans-dashboard && chown dashboard: /opt/plans-dashboard
+          cat > /etc/systemd/system/plans-dashboard.service <<'UNIT'
+          [Unit]
+          Description=plans-dashboard (the jar comes from s3://${ArtifactBucket}/plans-dashboard.jar)
+          After=network-online.target
+          Wants=network-online.target
+          StartLimitIntervalSec=0
+
+          [Service]
+          User=dashboard
+          WorkingDirectory=/opt/plans-dashboard
+          ExecStartPre=/usr/bin/aws s3 cp --region ${AWS::Region} s3://${ArtifactBucket}/plans-dashboard.jar /opt/plans-dashboard/app.jar
+          ExecStart=/usr/bin/java -Xms128m -Xmx768m -jar /opt/plans-dashboard/app.jar --server.port=8080 --server.address=127.0.0.1
+          Restart=always
+          RestartSec=10
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+
+          # Caddy: HTTPS with automatic Let's Encrypt certificates; SSE streams are passed through unbuffered
+          curl -fsSL -o /usr/local/bin/caddy "https://caddyserver.com/api/download?os=linux&arch=arm64"
+          chmod +x /usr/local/bin/caddy
+          mkdir -p /etc/caddy /var/lib/caddy
+          cat > /etc/caddy/Caddyfile <<'CADDY'
+          ${DomainName} {
+              encode gzip
+              reverse_proxy 127.0.0.1:8080 {
+                  flush_interval -1
+              }
+          }
+          ${AdminDomainName} {
+              respond "plans-dashboard admin: coming soon (health of the SSE replica set)" 200
+          }
+          CADDY
+          cat > /etc/systemd/system/caddy.service <<'UNIT'
+          [Unit]
+          Description=Caddy (HTTPS for ${DomainName})
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Environment=XDG_DATA_HOME=/var/lib/caddy XDG_CONFIG_HOME=/var/lib/caddy
+          ExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile
+          ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile
+          Restart=always
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now caddy
+          systemctl enable --now plans-dashboard || true
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+      Tags:
+        - { Key: Name, Value: plans-dashboard }
+
+  # Stops the instance after an hour with no page open (an open page receives SSE all the time, about 1 KB/s;
+  # without one, only the SSM agent talks: a few KB per 5 minutes). Start it again in the console: same URL.
+  IdleStop:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: plans-dashboard-idle-stop
+      AlarmDescription: no dashboard page open for an hour, so the instance stops (start it in the console)
+      Namespace: AWS/EC2
+      MetricName: NetworkOut
+      Dimensions:
+        - { Name: InstanceId, Value: !Ref Instance }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 12
+      Threshold: 150000
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Sub arn:aws:automate:${AWS::Region}:ec2:stop
+
+  DashboardRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      TTL: '300'
+      ResourceRecords: [ !Ref Address ]
+
+  AdminRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref AdminDomainName
+      Type: A
+      TTL: '300'
+      ResourceRecords: [ !Ref Address ]
+
+Outputs:
+  Url:
+    Value: !Sub https://${DomainName}/
+  AdminUrl:
+    Value: !Sub https://${AdminDomainName}/
+  PublicIp:
+    Value: !Ref Address
+  InstanceId:
+    Value: !Ref Instance
+  Bucket:
+    Value: !Ref ArtifactBucket

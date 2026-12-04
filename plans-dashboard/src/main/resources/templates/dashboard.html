@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!--/*
+  The dashboard layout. Thymeleaf renders all of it, with empty placeholders:
+    [data-text=k]      gets a text from an event
+    --k                CSS custom properties, set from an event's "vars" on a row or on :root
+    <template data-row> one per view: the page clones it for a new execution
+  dashboard.js only opens the EventSource and copies values into those placeholders.
+*/-->
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PlanExecutions · live</title>
+    <link rel="stylesheet" th:href="@{/dashboard.css}" href="../static/dashboard.css">
+    <!--/* the Time-Line's slots for waits: one rule per slot, generated here so the CSS file has no list of names */-->
+    <style th:inline="css">
+        /*[# th:each="i : ${#numbers.sequence(0, throttleSlots - 1)}"]*/
+        .tl-wait.t[(${i})] { left: calc(var(--t[(${i})]s) / var(--span) * 100%); width: calc((var(--t[(${i})]e) - var(--t[(${i})]s)) / var(--span) * 100%); }
+        [data-no-t[(${i})]s] .tl-wait.t[(${i})] { display: none; }
+        /*[/]*/
+        /*[# th:each="i : ${#numbers.sequence(0, retrySlots - 1)}"]*/
+        .tl-wait.r[(${i})] { left: calc(var(--r[(${i})]s) / var(--span) * 100%); width: calc((var(--r[(${i})]e) - var(--r[(${i})]s)) / var(--span) * 100%); }
+        [data-no-r[(${i})]s] .tl-wait.r[(${i})] { display: none; }
+        /*[/]*/
+        /*[# th:each="v : ${views}"]*/
+        /* [(${v.id})]: shown when the URL ends with #[(${v.id})][# th:if="${v == defaultView}"], or has no #view at all (the default)[/] */
+        body:has(#[(${v.id})]:target) #[(${v.id})][# th:if="${v == defaultView}"],
+        body:not(:has(.view:target)) #[(${v.id})][/] { display: block; }
+        body:has(#[(${v.id})]:target) .tabs a[href="#[(${v.id})]"][# th:if="${v == defaultView}"],
+        body:not(:has(.view:target)) .tabs a[href="#[(${v.id})]"][/] { background: var(--ink); color: #fff; }
+        /*[/]*/
+    </style>
+    <script th:src="@{/dashboard.js}" src="../static/dashboard.js" defer></script>
+</head>
+<body>
+<header class="top">
+    <h1>PlanExecutions <small>live</small></h1>
+    <span class="clock" data-text="clock">—</span>
+    <ul class="phases">
+        <li th:each="p : ${phases}" th:attr="data-phase=${p.name()}">
+            <b th:attr="data-text='count' + ${p.name()}">0</b> <span th:text="${p.label()}">executed</span>
+        </li>
+    </ul>
+    <span class="conn" data-conn="connecting">connecting</span>
+    <!--/* tabs without JavaScript: each is a link to #<view>, and CSS :target shows that one view */-->
+    <nav class="tabs" aria-label="Views">
+        <a th:each="v : ${views}" th:href="'#' + ${v.id()}" th:title="${v.hint()}" th:text="${v.title()}">Main</a>
+    </nav>
+</header>
+
+<main>
+    <!--/* 1. Main: one row per execution */-->
+    <section class="view" id="main">
+        <h2>Main</h2>
+        <table class="main">
+            <thead>
+            <tr>
+                <th>Plan instructions</th><th>Audit status</th><th class="num">Total swept</th>
+                <th class="num">Retries</th><th class="num">Duration</th><th class="num">Scheduled</th>
+            </tr>
+            </thead>
+            <tbody data-rows="main">
+            <template data-row>
+                <tr>
+                    <td class="plan" data-text="plan"></td>
+                    <td><span class="chip" data-text="status"></span></td>
+                    <td class="num" data-text="totalSwept"></td>
+                    <td class="num" data-text="retries"></td>
+                    <td class="num duration" data-text="duration"></td>
+                    <td class="num" data-text="scheduled"></td>
+                </tr>
+            </template>
+            </tbody>
+        </table>
+    </section>
+
+    <!--/* 2. Amount-Scale: the same rows, amounts as positions on one scale */-->
+    <section class="view" id="scale">
+        <h2>Amount-Scale</h2>
+        <div class="scale-axis">
+            <span data-text="scaleMin">—</span>
+            <span class="legend">
+                <i class="key band"></i>threshold band <i class="key x"></i>x balance
+                <i class="key a"></i>A swept-in max <i class="key l"></i>L swept-out max
+            </span>
+            <span data-text="scaleMax">—</span>
+        </div>
+        <div class="scale" data-rows="scale">
+            <template data-row>
+                <div class="sc-row">
+                    <span class="plan" data-text="plan"></span>
+                    <span class="sc-track">
+                        <i class="sc-band" data-title="band"></i>
+                        <i class="sc-mark x"></i><i class="sc-mark a"></i><i class="sc-mark l"></i>
+                    </span>
+                    <span class="chip" data-text="status"></span>
+                    <span class="num duration" data-text="duration"></span>
+                </div>
+            </template>
+        </div>
+    </section>
+
+    <!--/* 3. Time-Line: one lane per plan; the lanes' tracks move by --now */-->
+    <section class="view tl" id="timeline"
+             th:style="|--span: ${timeLineSpan}; --anchor: ${timeLineNow}; --tick: ${tick}ms|">
+        <h2>Time-Line</h2>
+        <div class="tl-axis">
+            <span data-text="tlFrom">—</span><span class="tl-axis-now" data-text="tlNow">—</span><span data-text="tlTo">—</span>
+        </div>
+        <div class="tl-lanes" data-rows="lanes">
+            <template data-lane>
+                <div class="tl-lane">
+                    <span class="tl-label" data-text="lane"></span>
+                    <span class="tl-viewport"><span class="tl-track" data-lane-track></span></span>
+                </div>
+            </template>
+            <div class="tl-lane" th:each="lane : ${lanes}" th:attr="data-lane=${lane.planId()}">
+                <span class="tl-label" data-text="lane" th:text="${lane.title()}">plan</span>
+                <span class="tl-viewport"><span class="tl-track" data-lane-track></span></span>
+            </div>
+            <template data-row>
+                <span class="tl-exec">
+                    <i class="tl-due"></i><i class="tl-bar"></i>
+                    <i th:each="i : ${#numbers.sequence(0, throttleSlots - 1)}" th:class="|tl-wait throttle t${i}|"></i>
+                    <i th:each="i : ${#numbers.sequence(0, retrySlots - 1)}" th:class="|tl-wait retry r${i}|"></i>
+                </span>
+            </template>
+        </div>
+        <div class="tl-legend">
+            <i class="key bar"></i>execution <i class="key throttle"></i>throttle wait
+            <i class="key retry"></i>retry wait <i class="key due"></i>due
+        </div>
+    </section>
+
+    <!--/* 4. State-chart: the AuditStatus diagram of plans-core, with live counts */-->
+    <section class="view" id="chart">
+        <h2>State-chart</h2>
+        <div class="chart" th:utext="${stateChart}"></div>
+    </section>
+</main>
+</body>
+</html>

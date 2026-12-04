@@ -1,0 +1,103 @@
+name: dashboard-deploy
+run-name: deploy plans-dashboard from ${{ github.ref_name }}
+
+# Every push that changes the dashboard or its infrastructure (on main or on the branch plans-dashboard) redeploys it
+# to https://plans-dashboard.krm-demo.org (AWS account 560574854768, stack "plans-dashboard",
+# infra/plans-dashboard-ec2.yaml):
+#   1. the stack is created or updated (nothing happens when the template did not change);
+#   2. the jar is built, uploaded to S3, and the service restarted through SSM;
+#   3. the workflow waits until the page answers over HTTPS.
+# Open pages reconnect by themselves and get a fresh snapshot. Tests run in build.yml; this only ships.
+
+on:
+  push:
+    branches: [ main, plans-dashboard ]
+    paths:
+      - plans-dashboard/**
+      - plans-core/**
+      - pom.xml
+      - infra/plans-dashboard-ec2.yaml
+      - .github/workflows/dashboard-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write      # OIDC: assume krm-demo-github-infra, no stored AWS keys
+
+concurrency:
+  group: dashboard-deploy
+  cancel-in-progress: false   # never cut a stack update in the middle
+
+env:
+  AWS_REGION: us-east-1
+  STACK: plans-dashboard
+  ROLE: arn:aws:iam::560574854768:role/krm-demo-github-infra
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check the account
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          [ "$ACCOUNT" = 560574854768 ] || { echo "::error::wrong AWS account $ACCOUNT"; exit 1; }
+
+      - name: Infrastructure (stack plans-dashboard)
+        run: |
+          aws cloudformation deploy --stack-name "$STACK" \
+            --template-file infra/plans-dashboard-ec2.yaml \
+            --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset \
+            --tags App=plans-dashboard
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build the jar
+        run: mvn -B -q -pl plans-dashboard -am package -Dmaven.test.skip=true
+
+      - name: Upload, restart, wait for the page
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" \
+                    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          BUCKET=$(out Bucket); INSTANCE=$(out InstanceId); URL=$(out Url)
+          aws s3 cp plans-dashboard/target/plans-dashboard-*.jar "s3://$BUCKET/plans-dashboard.jar"
+
+          STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE" --query 'Reservations[0].Instances[0].State.Name' --output text)
+          if [ "$STATE" = stopped ]; then        # stopped by the idle alarm: a push wakes it up
+            aws ec2 start-instances --instance-ids "$INSTANCE" >/dev/null
+            aws ec2 wait instance-running --instance-ids "$INSTANCE"
+          fi
+          for i in $(seq 1 30); do               # a fresh instance needs a minute before SSM sees it
+            [ "$(aws ssm describe-instance-information --filters Key=InstanceIds,Values=$INSTANCE \
+                   --query 'length(InstanceInformationList)' --output text)" = 1 ] && break
+            sleep 10
+          done
+
+          CMD=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
+                  --comment "plans-dashboard ${GITHUB_SHA::8}" \
+                  --parameters 'commands=["cloud-init status --wait || true","systemctl restart plans-dashboard"]' \
+                  --query Command.CommandId --output text)
+          aws ssm wait command-executed --command-id "$CMD" --instance-id "$INSTANCE" || true
+          aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE" \
+              --query '[Status,StandardErrorContent]' --output text
+
+          for i in $(seq 1 60); do               # the first start also waits for the certificate
+            if curl -fsS -o /dev/null "$URL"; then
+              echo "live: $URL (${GITHUB_SHA::8})"
+              echo "### plans-dashboard is live: $URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$URL does not answer after the restart"; exit 1

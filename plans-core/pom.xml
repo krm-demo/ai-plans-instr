@@ -60,6 +60,19 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!--
+              The state-chart templates go into the jar too, so plans-dashboard renders the same drawing
+              (with live counts) instead of keeping a copy: classpath org/krmdemo/plansinstr/core/statechart/
+            -->
+            <resource>
+                <directory>src/main/statechart</directory>
+                <targetPath>org/krmdemo/plansinstr/core/statechart</targetPath>
+            </resource>
+        </resources>
         <plugins>
             <!--
               Renders src/main/statechart/*.svg (Thymeleaf templates) into AuditStatus's javadoc
