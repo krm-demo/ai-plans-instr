@@ -55,7 +55,7 @@ public class DashboardController {
         model.addAttribute("tick", props.mock().tick().toMillis());
         model.addAttribute("throttleSlots", RowRenderer.THROTTLE_SLOTS);
         model.addAttribute("retrySlots", RowRenderer.RETRY_SLOTS);
-        return "dashboard";
+        return "sse-live-page";
     }
 
     @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

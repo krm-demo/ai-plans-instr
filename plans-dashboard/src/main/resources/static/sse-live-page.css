@@ -36,7 +36,7 @@ h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: v
 
 main { padding: 16px 20px; }
 /* One view at a time: a tab is a link to #<view>, and the rules that show the :target view (or the default one when
-   the URL has no #view) and mark its tab are generated per view in dashboard.html, from DashboardView.
+   the URL has no #view) and mark its tab are generated per view in sse-live-page.html, from DashboardView.
    Hidden views still get every event, so a switch shows current data at once.
    scroll-margin-top: 100vh keeps the page at the top when the #view changes (no jump to the section). */
 .view { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px;

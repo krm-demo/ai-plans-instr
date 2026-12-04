@@ -29,12 +29,16 @@ shows current data at once.
 
 ## How it is built: Java renders, CSS positions, a little JavaScript binds
 
+Names: the Spring Boot application is the **sse-app**; the page it serves at `/` is the **sse-live-page**
+(`templates/sse-live-page.html`, with `static/sse-live-page.css` and `static/sse-live-page.js`): it opens the SSE
+stream and keeps its own elements current from the events.
+
 - **Thymeleaf** renders the whole layout with empty placeholders: `[data-text=k]` for texts and one `<template>` per
   view for new rows. The Time-Line's per-slot CSS rules are generated too.
 - **Java** computes everything an event shows (`RowRenderer`): formatted texts, and plain numbers for positions.
 - **CSS** turns numbers into positions, for example
   `left: calc((var(--x) - var(--min)) / var(--range) * 100%)` on the Amount-Scale.
-- **`dashboard.js`** (about 120 lines) only opens the `EventSource` and copies texts and CSS custom properties into
+- **`sse-live-page.js`** (about 120 lines) only opens the `EventSource` and copies texts and CSS custom properties into
   the placeholders. A changed text turns briefly, like a split-flap board.
 
 **Time-Line: HTML, not SVG.** Every bar is placed once, in seconds since the origin (`--s`, `--e`, `--due`). Its lane's

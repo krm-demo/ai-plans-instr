@@ -1,6 +1,6 @@
 // The only script of the dashboard: it opens the event stream and copies values into the
 // placeholders the server rendered. All formatting and all numbers come from the server
-// (DashboardEvent, RowModel); all positions come from CSS (dashboard.css).
+// (DashboardEvent, RowModel); all positions come from CSS (sse-live-page.css).
 'use strict';
 
 const root = document.documentElement;

@@ -4,14 +4,14 @@
     [data-text=k]      gets a text from an event
     --k                CSS custom properties, set from an event's "vars" on a row or on :root
     <template data-row> one per view: the page clones it for a new execution
-  dashboard.js only opens the EventSource and copies values into those placeholders.
+  sse-live-page.js only opens the EventSource and copies values into those placeholders.
 */-->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>PlanExecutions · live</title>
-    <link rel="stylesheet" th:href="@{/dashboard.css}" href="../static/dashboard.css">
+    <link rel="stylesheet" th:href="@{/sse-live-page.css}" href="../static/sse-live-page.css">
     <!--/* the Time-Line's slots for waits: one rule per slot, generated here so the CSS file has no list of names */-->
     <style th:inline="css">
         /*[# th:each="i : ${#numbers.sequence(0, throttleSlots - 1)}"]*/
@@ -30,7 +30,7 @@
         body:not(:has(.view:target)) .tabs a[href="#[(${v.id})]"][/] { background: var(--ink); color: #fff; }
         /*[/]*/
     </style>
-    <script th:src="@{/dashboard.js}" src="../static/dashboard.js" defer></script>
+    <script th:src="@{/sse-live-page.js}" src="../static/sse-live-page.js" defer></script>
 </head>
 <body>
 <header class="top">
