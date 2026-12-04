@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: plans-dashboard
+  thymeleaf:
+    cache: true
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+plans:
+  dashboard:
+    zone: America/New_York
+    keep-executed: 60
+    time-line-span: 30m
+    time-line-now: 0.75
+    mock:
+      enabled: true
+      seed: 20261204
+      plans: 6
+      origin: 2026-12-01T14:00:00Z     # 09:00 in New York
+      warmup: 45m
+      speed: 20                        # 20 simulated seconds per real second: 30 min cross the screen in 90 s
+      tick: 250ms
+      period: 10m
