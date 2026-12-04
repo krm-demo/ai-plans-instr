@@ -1,0 +1,76 @@
+name: dashboard-wake
+run-name: wake plans-dashboard (start it if it sleeps)
+
+# Makes sure https://plans-dashboard.krm-demo.org/ answers, without building or deploying anything:
+#   - the page answers: it says so (with the build and the uptime from /info) and ends;
+#   - the instance was stopped by its idle alarm: it starts the instance and waits for the page
+#     (the sse-app and Caddy start by themselves at boot, the sse-app with the jar last deployed).
+# Run by hand (Actions → dashboard-wake → Run workflow), or by scripts/dashboard-wake.sh.
+# To deploy a commit, use dashboard-deploy.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write      # OIDC: assume krm-demo-github-infra, no stored AWS keys
+
+concurrency:
+  group: dashboard-wake
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  STACK: plans-dashboard
+  ROLE: arn:aws:iam::560574854768:role/krm-demo-github-infra
+  URL: https://plans-dashboard.krm-demo.org/
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Is the page up?
+        id: page
+        run: |
+          if curl -fsS --max-time 10 "${URL}info" -o info.json; then
+            echo "up=true" >> "$GITHUB_OUTPUT"
+            echo "### plans-dashboard is up: $URL" >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat info.json >> "$GITHUB_STEP_SUMMARY"; echo; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "up=false" >> "$GITHUB_OUTPUT"
+            echo "the page does not answer: waking the instance"
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.page.outputs.up == 'false'
+        with:
+          role-to-assume: ${{ env.ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Start the instance and wait for the page
+        if: steps.page.outputs.up == 'false'
+        run: |
+          set -euo pipefail
+          INSTANCE=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+                       --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue" --output text)
+          STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE" \
+                    --query 'Reservations[0].Instances[0].State.Name' --output text)
+          echo "instance $INSTANCE: $STATE"
+          case "$STATE" in
+            stopped)  aws ec2 start-instances --instance-ids "$INSTANCE" >/dev/null ;;
+            stopping) aws ec2 wait instance-stopped --instance-ids "$INSTANCE"
+                      aws ec2 start-instances --instance-ids "$INSTANCE" >/dev/null ;;
+          esac
+          aws ec2 wait instance-running --instance-ids "$INSTANCE"
+          echo "instance $INSTANCE: running"
+          for i in $(seq 1 60); do               # boot, Caddy, the JVM: about a minute
+            if curl -fsS --max-time 10 "${URL}info" -o info.json; then
+              echo "### plans-dashboard woke up: $URL (instance $INSTANCE was $STATE)" >> "$GITHUB_STEP_SUMMARY"
+              echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat info.json >> "$GITHUB_STEP_SUMMARY"; echo; echo '```' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::the instance runs, but $URL does not answer: see the service with 'aws ssm start-session --target $INSTANCE'"
+          exit 1

@@ -50,6 +50,26 @@ browsers don't support those equally well. HTML is as simple, and it's portable.
 **Scaling with many rows** (not built): `RowModel` is only text plus numbers, so a later SVG view (a row becomes a
 line, focus + context) can bind the same events.
 
+## Is it up? Wake it up
+
+After an hour with no page open, the instance stops itself (the alarm `plans-dashboard-idle-stop`). Three ways to get
+it back; each one only starts what sleeps, and says so when everything is already up:
+
+- **GitHub:** Actions → [`dashboard-wake`](../.github/workflows/dashboard-wake.yml) → *Run workflow*. It builds
+  nothing; it starts the instance if needed and waits until the page answers. To deploy a commit instead, run
+  [`dashboard-deploy`](../.github/workflows/dashboard-deploy.yml) (it also starts a stopped instance).
+- **The script** [`scripts/dashboard-wake.sh`](../scripts/dashboard-wake.sh): checks the page (and prints the build,
+  the instance and the uptime from `/info`); when it doesn't answer, wakes it with the `aws` CLI if you have a
+  profile for account 560574854768, else through the workflow with `gh`, and waits for the page.
+  `--status` only checks, `--gh` / `--aws` choose the way, `--deploy` deploys the newest `main`.
+- **Ask Claude**, who runs one of the two above.
+
+```
+scripts/dashboard-wake.sh                       # up? if not, wake it
+AWS_PROFILE=krm-demo scripts/dashboard-wake.sh --aws
+curl -N https://plans-dashboard.krm-demo.org/events    # the raw SSE stream (text/event-stream)
+```
+
 ## The page tells about itself
 
 - **Header:** "Plan-Execution Dashboard (powered by SSE)", the clock, the counters, the tabs.

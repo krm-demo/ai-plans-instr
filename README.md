@@ -67,6 +67,8 @@ infra/github-oidc-role.yaml     AWS one-time: the role krm-demo-github-infra of 
 .github/workflows/aurora.yml    by hand: create, start, stop, delete the databases of the benchmark
 .github/workflows/dashboard-deploy.yml  every push touching the dashboard: stack, jar, restart, wait for the page
 .github/workflows/aws-check.yml by hand: what the role krm-demo-github-infra sees in AWS
+.github/workflows/dashboard-wake.yml    by hand: the dashboard is up, or its instance is started
+scripts/dashboard-wake.sh       the same from a terminal (aws or gh), and --deploy, --status
 DEPLOY.md                       step by step guide
 LICENSE                         Apache License 2.0
 TODO.md                         what is open: decisions and next steps
