@@ -18,7 +18,7 @@ class StateChartSvgTest {
             assertTrue(svg.contains("data-count=\"" + s.name() + "\""), "badge of " + s);
             assertTrue(svg.contains(StateChartSvg.JAVADOC + "#" + s.name()), "link of " + s);
         }
-        assertFalse(svg.contains("th:"), "Thymeleaf attributes left over");
+        assertFalse(svg.contains(" th:"), "Thymeleaf attributes left over");   // " th:": "stroke-width:" is fine
         assertFalse(svg.contains("target=\"_top\""));
         assertTrue(svg.startsWith("<svg"));
     }
