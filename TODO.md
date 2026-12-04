@@ -34,9 +34,11 @@ for others.
 
 ## 5. plans-dashboard (PR #16, draft)
 
-Live at http://52.55.118.132/ (EC2 stack `plans-dashboard`, `infra/plans-dashboard-ec2.yaml`; every push to
-`plans-dashboard` or `main` that touches it redeploys, `.github/workflows/dashboard-deploy.yml`). The instance stops
-itself after an hour with no page open: start it in the console, the address stays.
+Live at https://plans-dashboard.krm-demo.org/ (AWS account 560574854768, stack `plans-dashboard`,
+`infra/plans-dashboard-ec2.yaml`; Caddy + Let's Encrypt in front). Every push to `plans-dashboard` or `main` that
+touches it redeploys, infrastructure included (`.github/workflows/dashboard-deploy.yml`, role
+`krm-demo-github-infra` from `infra/github-oidc-role.yaml`). The instance stops itself after an hour with no page
+open; the next push, or Start in the console, wakes it up. `admin.plans-dashboard.krm-demo.org` is a placeholder.
 
 Next:
 - Debug the layout live (the point of the hollow mock).
