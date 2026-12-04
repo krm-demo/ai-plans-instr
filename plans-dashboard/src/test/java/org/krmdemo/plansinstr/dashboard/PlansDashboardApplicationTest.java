@@ -30,15 +30,18 @@ class PlansDashboardApplicationTest {
 
     @Test
     void thePageHasTheFourViews() {
-        String html = client().get().uri("/?views=main,chart").exchange()
+        String html = client().get().uri("/").exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).returnResult().getResponseBody();
         assertNotNull(html);
-        for (String id : new String[] {"view-main", "view-scale", "view-timeline", "view-chart"}) {
+        for (String id : new String[] {"main", "scale", "timeline", "chart"}) {
             assertTrue(html.contains("id=\"" + id + "\""), id);
+            assertTrue(html.contains("href=\"#" + id + "\""), "tab " + id);
+            assertTrue(html.contains("body:has(#" + id + ":target) #" + id), "rule of " + id);
         }
         assertTrue(html.contains("data-count=\"SWEPT_IN\""), "state chart with badges");
-        assertTrue(html.contains("id=\"show-main\" checked"), "main is chosen");
+        assertTrue(html.contains("body:not(:has(.view:target)) #main"), "main is the default");
+        assertTrue(!html.contains("body:not(:has(.view:target)) #scale"), "only one default");
         assertTrue(html.contains("var(--t0s)"), "slot rules rendered");
         assertTrue(html.contains("data-lane="), "lanes of the mock's plans");
     }

@@ -1,17 +1,22 @@
 package org.krmdemo.plansinstr.dashboard.web;
 
-import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.Locale;
-import java.util.Set;
 
-/** The views of the page; the user chooses which ones to see ({@code ?views=main,chart}). */
+/**
+ * The views of the page, shown one at a time as tabs. The chosen one lives in the URL's fragment
+ * ({@code #scale}), which never reaches the server: the browser shows it with CSS {@code :target} alone, so a
+ * view can be bookmarked or shared, and Back goes to the previous view. Without a fragment the page shows
+ * {@link #DEFAULT}. Every view gets every event, whichever is shown.
+ */
 public enum DashboardView {
 
     MAIN("Main", "one row per execution"),
     SCALE("Amount-Scale", "amounts on one scale: threshold band, x, A, L"),
     TIMELINE("Time-Line", "durations, throttle and retry waits, moving right to left"),
     CHART("State-chart", "how many executions are in each AuditStatus");
+
+    /** The view of a URL without a fragment. */
+    public static final DashboardView DEFAULT = MAIN;
 
     private final String title;
     private final String hint;
@@ -21,6 +26,7 @@ public enum DashboardView {
         this.hint = hint;
     }
 
+    /** The element id and the URL fragment: {@code main}, {@code scale}, {@code timeline}, {@code chart}. */
     public String id() {
         return name().toLowerCase(Locale.ROOT);
     }
@@ -31,17 +37,5 @@ public enum DashboardView {
 
     public String hint() {
         return hint;
-    }
-
-    /** The views named in {@code ?views=} (comma-separated ids); all of them when absent or empty. */
-    public static Set<DashboardView> parse(String views) {
-        if (views == null || views.isBlank()) {
-            return EnumSet.allOf(DashboardView.class);
-        }
-        EnumSet<DashboardView> chosen = EnumSet.noneOf(DashboardView.class);
-        Arrays.stream(views.split(","))
-                .map(String::strip)
-                .forEach(id -> Arrays.stream(values()).filter(v -> v.id().equalsIgnoreCase(id)).forEach(chosen::add));
-        return chosen.isEmpty() ? EnumSet.allOf(DashboardView.class) : chosen;
     }
 }

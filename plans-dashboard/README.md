@@ -6,7 +6,7 @@ pipeline of `plans-exec` is not part of it yet.
 
 ```
 mvn -pl plans-dashboard -am spring-boot:run     # or: java -jar plans-dashboard/target/plans-dashboard-*.jar
-open http://localhost:8080/                       # ?views=main,chart shows only those views
+open http://localhost:8080/#timeline              # the fragment picks the view; none: Main
 ```
 
 ## Views
@@ -18,8 +18,11 @@ open http://localhost:8080/                       # ?views=main,chart shows only
 | Time-Line | moves | live | HTML; one lane per plan, moving right to left |
 | State-chart | static | live | the `AuditStatus` SVG of `plans-core`, with a count on every status |
 
-The checkboxes at the top choose the views. That's pure CSS (`body:has(#show-main:not(:checked))`), and the server
-renders the initial choice from `?views=`.
+One view at a time, as tabs. A tab is a plain link to `#main`, `#scale`, `#timeline` or `#chart`; CSS `:target`
+shows that view (`body:has(#scale:target) #scale { display: block }`), and with no fragment the default, Main. No
+JavaScript, no cookie, nothing sent to the server: the fragment stays in the browser. So a view can be bookmarked
+or shared, and Back returns to the previous view. All four views are in the page and get every event, so a switch
+shows current data at once.
 
 ## How it is built: Java renders, CSS positions, a little JavaScript binds
 

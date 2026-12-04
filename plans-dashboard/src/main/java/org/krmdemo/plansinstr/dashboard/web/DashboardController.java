@@ -11,7 +11,6 @@ import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import reactor.core.publisher.Flux;
 
@@ -21,7 +20,8 @@ import java.util.List;
 /**
  * The page and its event stream.
  * <ul>
- *   <li>{@code GET /}: the layout, rendered by Thymeleaf with empty placeholders;</li>
+ *   <li>{@code GET /}: the live page, rendered by Thymeleaf with all four views and empty placeholders; the URL
+ *       fragment ({@code #scale}) picks the view, in the browser alone;</li>
  *   <li>{@code GET /events}: Server-Sent Events, a {@code snapshot} first, then the changes.</li>
  * </ul>
  */
@@ -43,9 +43,9 @@ public class DashboardController {
     }
 
     @GetMapping("/")
-    public String page(@RequestParam(name = "views", required = false) String views, Model model) {
+    public String page(Model model) {
         model.addAttribute("views", List.of(DashboardView.values()));
-        model.addAttribute("shown", DashboardView.parse(views));
+        model.addAttribute("defaultView", DashboardView.DEFAULT);
         model.addAttribute("phases", List.of(ExecutionPhase.values()));
         model.addAttribute("statuses", List.of(AuditStatus.values()));
         model.addAttribute("lanes", board.lanes());

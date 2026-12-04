@@ -30,11 +30,17 @@ h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: v
 .conn { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--line); }
 .conn[data-conn=live] { background: #dcfce7; color: #166534; }
 .conn[data-conn=reconnecting] { background: #fef3c7; color: #92400e; }
-.picker { margin-left: auto; display: flex; gap: 12px; font-size: 13px; }
-.picker label { cursor: pointer; }
+.tabs { margin-left: auto; display: flex; gap: 4px; font-size: 13px; }
+.tabs a { padding: 5px 12px; border-radius: 6px; color: var(--muted); text-decoration: none; font-weight: 600; }
+.tabs a:hover { background: var(--bg); color: var(--ink); }
 
-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(640px, 1fr)); gap: 16px; padding: 16px 20px; }
-.view { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+main { padding: 16px 20px; }
+/* One view at a time: a tab is a link to #<view>, and the rules that show the :target view (or the default one when
+   the URL has no #view) and mark its tab are generated per view in dashboard.html, from DashboardView.
+   Hidden views still get every event, so a switch shows current data at once.
+   scroll-margin-top: 100vh keeps the page at the top when the #view changes (no jump to the section). */
+.view { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px 14px; min-width: 0; scroll-margin-top: 100vh; }
 [data-text] { transform-origin: 50% 50%; }
 
 /* ---- status chips and phases (shared by the views) ---- */

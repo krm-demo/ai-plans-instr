@@ -23,7 +23,11 @@
         [data-no-r[(${i})]s] .tl-wait.r[(${i})] { display: none; }
         /*[/]*/
         /*[# th:each="v : ${views}"]*/
-        body:has(#show-[(${v.id})]:not(:checked)) #view-[(${v.id})] { display: none; }
+        /* [(${v.id})]: shown when the URL ends with #[(${v.id})][# th:if="${v == defaultView}"], or has no #view at all (the default)[/] */
+        body:has(#[(${v.id})]:target) #[(${v.id})][# th:if="${v == defaultView}"],
+        body:not(:has(.view:target)) #[(${v.id})][/] { display: block; }
+        body:has(#[(${v.id})]:target) .tabs a[href="#[(${v.id})]"][# th:if="${v == defaultView}"],
+        body:not(:has(.view:target)) .tabs a[href="#[(${v.id})]"][/] { background: var(--ink); color: #fff; }
         /*[/]*/
     </style>
     <script th:src="@{/dashboard.js}" src="../static/dashboard.js" defer></script>
@@ -38,17 +42,15 @@
         </li>
     </ul>
     <span class="conn" data-conn="connecting">connecting</span>
-    <nav class="picker" aria-label="Views">
-        <label th:each="v : ${views}" th:title="${v.hint()}">
-            <input type="checkbox" th:id="'show-' + ${v.id()}" th:checked="${shown.contains(v)}">
-            <span th:text="${v.title()}">Main</span>
-        </label>
+    <!--/* tabs without JavaScript: each is a link to #<view>, and CSS :target shows that one view */-->
+    <nav class="tabs" aria-label="Views">
+        <a th:each="v : ${views}" th:href="'#' + ${v.id()}" th:title="${v.hint()}" th:text="${v.title()}">Main</a>
     </nav>
 </header>
 
 <main>
     <!--/* 1. Main: one row per execution */-->
-    <section class="view" id="view-main">
+    <section class="view" id="main">
         <h2>Main</h2>
         <table class="main">
             <thead>
@@ -73,7 +75,7 @@
     </section>
 
     <!--/* 2. Amount-Scale: the same rows, amounts as positions on one scale */-->
-    <section class="view" id="view-scale">
+    <section class="view" id="scale">
         <h2>Amount-Scale</h2>
         <div class="scale-axis">
             <span data-text="scaleMin">—</span>
@@ -99,7 +101,7 @@
     </section>
 
     <!--/* 3. Time-Line: one lane per plan; the lanes' tracks move by --now */-->
-    <section class="view tl" id="view-timeline"
+    <section class="view tl" id="timeline"
              th:style="|--span: ${timeLineSpan}; --anchor: ${timeLineNow}; --tick: ${tick}ms|">
         <h2>Time-Line</h2>
         <div class="tl-axis">
@@ -131,7 +133,7 @@
     </section>
 
     <!--/* 4. State-chart: the AuditStatus diagram of plans-core, with live counts */-->
-    <section class="view" id="view-chart">
+    <section class="view" id="chart">
         <h2>State-chart</h2>
         <div class="chart" th:utext="${stateChart}"></div>
     </section>

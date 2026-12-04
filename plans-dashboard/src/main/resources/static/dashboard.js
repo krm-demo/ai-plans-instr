@@ -63,7 +63,7 @@ function upsert(ev) {
   const before = statuses.get(r.key);
   statuses.set(r.key, r.status);
   if (before && before !== r.status) {
-    document.querySelector(`#view-chart [data-status="${r.status}"]`)
+    document.querySelector(`#chart [data-status="${r.status}"]`)
       ?.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 500 });
   }
 }
@@ -76,7 +76,7 @@ function evict(key) {
 
 function summary(s) {
   for (const [status, n] of Object.entries(s.counts)) {
-    const badge = document.querySelector(`#view-chart [data-count="${status}"]`);
+    const badge = document.querySelector(`#chart [data-count="${status}"]`);
     if (!badge) continue;
     const t = badge.querySelector('text');
     if (t.textContent !== String(n)) t.textContent = n;
