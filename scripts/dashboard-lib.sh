@@ -26,7 +26,8 @@ page_up() {
 # gh is installed and logged in (see scripts/README.md)
 need_gh() {
   command -v gh >/dev/null || fail "needs the GitHub CLI 'gh': see scripts/README.md (https://cli.github.com/)"
-  gh auth status -h github.com >/dev/null 2>&1 || fail "gh is not logged in: run 'gh auth login' (see scripts/README.md)"
+  gh api "repos/$DASHBOARD_REPO" --jq .full_name >/dev/null 2>&1 \
+    || fail "gh cannot reach $DASHBOARD_REPO: run 'gh auth login' (see scripts/README.md)"
 }
 
 # The id of a run of this workflow that has not finished yet (queued, waiting or in progress); empty if none.
