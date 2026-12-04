@@ -15,6 +15,10 @@ Parameters:
   GitHubRepo:
     Type: String
     Default: krm-demo/ai-plans-instr
+  GitHubRepoWithIds:
+    Type: String
+    Default: krm-demo@149853618/ai-plans-instr@1458467325
+    Description: the same repo in GitHub's newer OIDC subject format (owner@ownerId/repo@repoId)
   GitHubOidcProviderArn:
     Type: String
     Description: the account's existing token.actions.githubusercontent.com provider
@@ -164,6 +168,8 @@ Resources:
                 token.actions.githubusercontent.com:sub:
                   - !Sub repo:${GitHubRepo}:ref:refs/heads/main
                   - !Sub repo:${GitHubRepo}:ref:refs/heads/plans-dashboard
+                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/main
+                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/plans-dashboard
       Policies:
         - PolicyName: deploy
           PolicyDocument:
