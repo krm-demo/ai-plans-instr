@@ -14,6 +14,7 @@ plans:
     keep-executed: 60
     time-line-span: 30m
     time-line-now: 0.75
+    lookup-cloud: true
     mock:
       enabled: true
       seed: 20261204

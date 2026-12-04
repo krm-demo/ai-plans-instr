@@ -60,8 +60,29 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: |
+            25
+            21
           cache: maven
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.jbang
+          key: jbang-th-tool-${{ runner.os }}-v1
+
+      # build-info of the sse-app: th-tool (krm-demo/core-utils) renders plans-dashboard/src/build/build-info.properties
+      # into the jar's resources. If it fails, the page says "local build" and the deploy goes on.
+      - name: Build-info (th-tool)
+        continue-on-error: true
+        run: |
+          export COMMIT_TIME="$(git log -1 --format=%cI)"
+          export COMMIT_SUBJECT="$(git log -1 --format=%s)"
+          export COMMIT_AUTHOR="$(git log -1 --format=%an)"
+          OUT=plans-dashboard/src/main/resources/META-INF/plans-dashboard/build-info.properties
+          mkdir -p "$(dirname "$OUT")"
+          curl -Ls https://sh.jbang.dev | JAVA_HOME="$JAVA_HOME_25_X64" bash -s - \
+              th-tool@krm-demo/core-utils process plans-dashboard/src/build/build-info.properties --output "$OUT"
+          cat "$OUT"
 
       - name: Build the jar
         run: mvn -B -q -pl plans-dashboard -am package -Dmaven.test.skip=true

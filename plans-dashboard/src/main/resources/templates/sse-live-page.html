@@ -10,7 +10,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PlanExecutions · live</title>
+    <title>Plan-Execution Dashboard (powered by SSE)</title>
     <link rel="stylesheet" th:href="@{/sse-live-page.css}" href="../static/sse-live-page.css">
     <!--/* the Time-Line's slots for waits: one rule per slot, generated here so the CSS file has no list of names */-->
     <style th:inline="css">
@@ -34,7 +34,7 @@
 </head>
 <body>
 <header class="top">
-    <h1>PlanExecutions <small>live</small></h1>
+    <h1 th:replace="~{fragments/page :: title}">Plan-Execution Dashboard (powered by SSE)</h1>
     <span class="clock" data-text="clock">—</span>
     <ul class="phases">
         <li th:each="p : ${phases}" th:attr="data-phase=${p.name()}">
@@ -47,6 +47,19 @@
         <a th:each="v : ${views}" th:href="'#' + ${v.id()}" th:title="${v.hint()}" th:text="${v.title()}">Main</a>
     </nav>
 </header>
+
+<!--/* the time range of the AuditEvents: the left end moves with the clock, the right end is open (now, live) */-->
+<div class="range-bar">
+    <span class="range-text">
+        AuditEvents from <b th:attr="data-text=${range.textKey()}" th:text="${rangeFrom}">Thu 3 Dec, 11:50</b>
+        to <b>now</b> <span class="live-dot">live</span>
+    </span>
+    <nav class="ranges" aria-label="Time range">
+        <a th:each="r : ${ranges}" th:href="@{/(range=${r.id()})}" th:text="${r.label()}" data-keep-hash
+           th:classappend="${r == range} ? 'on'">last day</a>
+    </nav>
+    <span class="range-note">the range will filter the executions once the reactive pipeline feeds the page</span>
+</div>
 
 <main>
     <!--/* 1. Main: one row per execution */-->
@@ -138,5 +151,7 @@
         <div class="chart" th:utext="${stateChart}"></div>
     </section>
 </main>
+
+<footer th:replace="~{fragments/page :: footer}"></footer>
 </body>
 </html>

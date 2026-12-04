@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest(properties = "plans.dashboard.mock.tick=50ms")
+@SpringBootTest(properties = {"plans.dashboard.mock.tick=50ms", "plans.dashboard.lookup-cloud=false"})
 class PlansDashboardApplicationTest {
 
     @Autowired
@@ -44,6 +44,33 @@ class PlansDashboardApplicationTest {
         assertTrue(!html.contains("body:not(:has(.view:target)) #scale"), "only one default");
         assertTrue(html.contains("var(--t0s)"), "slot rules rendered");
         assertTrue(html.contains("data-lane="), "lanes of the mock's plans");
+        assertTrue(html.contains("Plan-Execution Dashboard"), "the title");
+        assertTrue(html.contains("class=\"info\"") && html.contains("data-build=\"local\""), "the footer, a local build");
+        assertTrue(html.contains("https://github.com/krm-demo/ai-plans-instr"), "the GitHub link");
+        assertTrue(html.contains("data-text=\"fromDay\""), "the default range: the last day");
+        assertTrue(html.contains("href=\"/?range=hour\""), "the range links");
+    }
+
+    @Test
+    void anotherRangeAndTheInfo() {
+        String html = client().get().uri("/?range=week").exchange()
+                .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        assertNotNull(html);
+        assertTrue(html.contains("data-text=\"fromWeek\""), "the last week");
+        String info = client().get().uri("/info").exchange()
+                .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        assertNotNull(info);
+        assertTrue(info.contains("\"platform\":\"local\""), info);
+        assertTrue(info.contains("\"repository\":\"https://github.com/krm-demo/ai-plans-instr\""), info);
+    }
+
+    @Test
+    void anUnknownPathGetsTheErrorPageWithTheFooter() {
+        String html = client().get().uri("/nowhere").accept(org.springframework.http.MediaType.TEXT_HTML).exchange()
+                .expectStatus().isNotFound().expectBody(String.class).returnResult().getResponseBody();
+        assertNotNull(html);
+        assertTrue(html.contains("404"), html);
+        assertTrue(html.contains("class=\"info\""), "the footer on the error page");
     }
 
     @Test

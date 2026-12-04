@@ -13,6 +13,7 @@ import java.time.ZoneId;
  * @param keepExecuted  how many executed rows stay on the board (the oldest go first)
  * @param timeLineSpan  how much time the Time-Line view shows across its width
  * @param timeLineNow   where "now" sits on the Time-Line, as a fraction of its width (the rest is the future)
+ * @param lookupCloud   whether to ask the EC2 or ECS metadata endpoints where the app runs (off in the tests)
  * @param mock          the hollow mock that plays executions
  */
 @ConfigurationProperties("plans.dashboard")
@@ -21,6 +22,7 @@ public record DashboardProperties(
         int keepExecuted,
         Duration timeLineSpan,
         double timeLineNow,
+        boolean lookupCloud,
         Mock mock) {
 
     /**

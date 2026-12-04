@@ -50,6 +50,21 @@ browsers don't support those equally well. HTML is as simple, and it's portable.
 **Scaling with many rows** (not built): `RowModel` is only text plus numbers, so a later SVG view (a row becomes a
 line, focus + context) can bind the same events.
 
+## The page tells about itself
+
+- **Header:** "Plan-Execution Dashboard (powered by SSE)", the clock, the counters, the tabs.
+- **Time range**, right under it: *AuditEvents from … to now (live)*, with the last hour, day (the default), week
+  or month (`?range=hour|day|week|month`). The left end moves with the clock. The range will filter the executions
+  once the reactive pipeline feeds the page.
+- **Footer** (`templates/fragments/page.html`, on every page, the error page too): one line at the bottom with the
+  repository, `branch @ commit`, how long ago it was built, how long it has run, where (EC2 instance, later the ECS
+  task), and **up to date** or **new version deployed · reload**. A click slides up the details. As JSON:
+  [`/info`](https://plans-dashboard.krm-demo.org/info).
+- **Build-info** comes from [th-tool](https://github.com/krm-demo/core-utils/blob/main/docs/th-tool.md): the
+  workflow renders the template `src/build/build-info.properties` (`cu.env`, `cu.rt`, `cu.now`) into the jar.
+  **Runtime-info** is read at start: the JVM, the host, and the EC2 instance metadata (IMDSv2) or the ECS task
+  metadata.
+
 ## Events (`GET /events`)
 
 Every event fixes part of the page completely, so **the last event received wins**:

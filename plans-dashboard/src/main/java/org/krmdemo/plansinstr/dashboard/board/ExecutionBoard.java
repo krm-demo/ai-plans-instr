@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -42,6 +43,7 @@ public final class ExecutionBoard {
     public static final int SUBSCRIBER_BUFFER = 4096;
 
     private final Object lock = new Object();
+    private final Function<Instant, Map<String, String>> clockTexts;
     private final RowRenderer renderer;
     private final int keepExecuted;
     private final Duration timeLineSpan;
@@ -57,6 +59,17 @@ public final class ExecutionBoard {
 
     public ExecutionBoard(RowRenderer renderer, Instant start, int keepExecuted,
                           Duration timeLineSpan, double timeLineNow) {
+        this(renderer, start, keepExecuted, timeLineSpan, timeLineNow, now -> Map.of());
+    }
+
+    /**
+     * @param clockTexts more texts for every {@code clock} event, from the board's time (for example the page
+     *                   footer's uptime, or the left ends of the time ranges)
+     */
+    public ExecutionBoard(RowRenderer renderer, Instant start, int keepExecuted,
+                          Duration timeLineSpan, double timeLineNow,
+                          Function<Instant, Map<String, String>> clockTexts) {
+        this.clockTexts = Objects.requireNonNull(clockTexts, "clockTexts");
         if (keepExecuted < 0) {
             throw new IllegalArgumentException("keepExecuted < 0");
         }
@@ -154,6 +167,7 @@ public final class ExecutionBoard {
         text.put("tlFrom", renderer.timeText(now.minus(past)));
         text.put("tlNow", renderer.timeText(now));
         text.put("tlTo", renderer.timeText(now.minus(past).plus(timeLineSpan)));
+        text.putAll(clockTexts.apply(now));
         return new DashboardEvent.Clock(now, text, Map.of("now", renderer.seconds(now)));
     }
 

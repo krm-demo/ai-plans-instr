@@ -3,3 +3,6 @@ target/
 *.iml
 .vscode/
 .DS_Store
+
+# rendered by th-tool in dashboard-deploy.yml (from plans-dashboard/src/build/build-info.properties)
+plans-dashboard/src/main/resources/META-INF/plans-dashboard/

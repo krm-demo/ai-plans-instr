@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!--/*
+  Fragments shared by every page of the sse-app (th:replace="~{fragments/page :: footer}").
+  They read the bean @pageInfo (PageInfo: BuildInfo + RuntimeInfo), so a page needs no model attributes for them.
+
+  footer: a bar fixed at the bottom of the window. One line: the repository, branch @ commit, how long ago it was
+  built, how long it has run, where (EC2 / ECS / local), and whether the page shows the version that runs now.
+  A click on the line slides up the details (a <details> element: no JavaScript). The texts that age (data-text
+  "builtAgo", "uptime") and the "up to date" mark are refreshed by the clock events of the pages that have them.
+*/-->
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<h1 th:fragment="title" class="title">Plan-Execution Dashboard <small>(powered by SSE)</small></h1>
+
+<footer th:fragment="footer" class="info"
+        th:with="pi=${@pageInfo}, b=${@pageInfo.build}, r=${@pageInfo.runtime}"
+        th:attr="data-build=${b.id()}">
+    <details class="info-bar">
+        <summary>
+            <a class="info-gh" th:href="${b.repoUrl()}" title="The sources on GitHub">
+                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+                <span th:text="${b.repo()}">krm-demo/ai-plans-instr</span>
+            </a>
+            <span class="info-item" th:if="${b.isCi()}">
+                <a th:href="${b.refUrl()}" th:text="${b.ref()}">main</a> @
+                <a class="mono" th:href="${b.commitUrl()}" th:text="${b.shortSha()}" th:title="${b.commitSubject()}">9174b7c</a>
+            </span>
+            <span class="info-item" th:unless="${b.isCi()}">local build</span>
+            <span class="info-item">built <span data-text="builtAgo" th:text="${pi.builtAgoNow()}">5 min ago</span></span>
+            <span class="info-item">up <span data-text="uptime" th:text="${pi.uptimeNow()}">3m 12s</span></span>
+            <span class="info-item info-where" th:text="${r.platform() + ' ' + r.nodeId()}">EC2 i-02fe4d38e0d2c6348</span>
+            <span class="info-fresh" data-fresh="unknown">● <span data-fresh-text>checking</span></span>
+            <span class="info-more" aria-hidden="true">details</span>
+        </summary>
+
+        <div class="info-panel">
+            <section>
+                <h3>Build</h3>
+                <dl>
+                    <dt>Source</dt>
+                    <dd>
+                        <a th:href="${b.refUrl()}" th:text="${pi.source()}">branch main</a> of
+                        <a th:href="${b.repoUrl()}" th:text="${b.repo()}">krm-demo/ai-plans-instr</a>
+                        · <a th:href="${b.moduleUrl()}">plans-dashboard/</a>
+                    </dd>
+                    <th:block th:if="${b.isCi()}">
+                        <dt>Commit</dt>
+                        <dd>
+                            <a class="mono" th:href="${b.commitUrl()}" th:text="${b.shortSha()}">9174b7c</a>
+                            <q th:if="${!b.commitSubject().isEmpty()}" th:text="${b.commitSubject()}">plans-dashboard: …</q>
+                            <span class="dim" th:if="${b.commitTime() != null}"
+                                  th:text="${'by ' + b.commitAuthor() + ', ' + pi.when(b.commitTime())}">by krm-demo, Fri 4 Dec 2026, 11:07 EST</span>
+                        </dd>
+                        <dt>Workflow</dt>
+                        <dd>
+                            <a th:href="${b.runUrl()}" th:text="${b.workflow() + ' #' + b.runNumber()}">dashboard-deploy #12</a>
+                            <span class="dim" th:if="${!b.actor().isEmpty()}" th:text="${'started by ' + b.actor()}">started by krm-demo</span>
+                        </dd>
+                    </th:block>
+                    <dt>Built</dt>
+                    <dd>
+                        <span th:text="${pi.when(b.builtAt())}">Fri 4 Dec 2026, 11:08 EST</span>
+                        <span class="dim">(<span data-text="builtAgo">5 min ago</span>)</span>
+                        <th:block th:if="${!b.runner().isEmpty()}"><br><span class="dim" th:text="${'on ' + b.runner()}">on Linux X64 · runner</span></th:block>
+                        <br><span class="dim" th:text="${'build-info by ' + b.builtWith()}">build-info by th-tool</span>
+                    </dd>
+                </dl>
+            </section>
+            <section>
+                <h3>Runtime</h3>
+                <dl>
+                    <dt>Running on</dt>
+                    <dd th:text="${r.where()}">EC2 i-02fe4d38e0d2c6348 · t4g.small · us-east-1a</dd>
+                    <dt>Started</dt>
+                    <dd>
+                        <span th:text="${pi.when(r.startedAt())}">Fri 4 Dec 2026, 11:09 EST</span>
+                        <span class="dim">(up <span data-text="uptime">3m 12s</span>)</span>
+                    </dd>
+                    <dt>Host</dt>
+                    <dd><span th:text="${r.hostName()}">ip-172-31-0-1</span> <span class="dim" th:text="${'pid ' + r.pid()}">pid 1234</span></dd>
+                    <dt>Java</dt>
+                    <dd th:text="${r.java()}">21.0.9 · Amazon.com Inc.</dd>
+                    <dt>System</dt>
+                    <dd th:text="${r.os() + ' · ' + r.cpus() + ' CPU · heap ' + r.maxHeapMb() + ' MB'}">Linux · aarch64 · 2 CPU</dd>
+                    <dt>As JSON</dt>
+                    <dd><a th:href="@{/info}">/info</a></dd>
+                </dl>
+            </section>
+        </div>
+    </details>
+</footer>
+
+</body>
+</html>

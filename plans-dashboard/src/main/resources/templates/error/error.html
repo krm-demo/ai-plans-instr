@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!--/* The error page of the sse-app (Spring Boot renders error/error for every error status), with the same footer. */-->
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${status + ' · Plan-Execution Dashboard'}">404 · Plan-Execution Dashboard</title>
+    <link rel="stylesheet" th:href="@{/sse-live-page.css}" href="../../static/sse-live-page.css">
+</head>
+<body>
+<header class="top">
+    <h1 th:replace="~{fragments/page :: title}">Plan-Execution Dashboard (powered by SSE)</h1>
+</header>
+<main>
+    <section class="error-view view-card">
+        <h2 th:text="${status + ' · ' + error}">404 · Not Found</h2>
+        <p>Nothing at <code th:text="${path}">/nowhere</code>. The dashboard is at <a th:href="@{/}">the start page</a>.</p>
+    </section>
+</main>
+<footer th:replace="~{fragments/page :: footer}"></footer>
+</body>
+</html>

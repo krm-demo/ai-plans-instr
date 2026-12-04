@@ -89,6 +89,27 @@ function summary(s) {
 function clock(c) {
   texts(document, c.text);
   vars(root, c.vars);
+  freshness(c.text.buildId);
+}
+
+// The footer says whether this page is the version that runs now: every clock event carries the running build's id,
+// the footer was rendered with its own (data-build). After a redeploy the stream reconnects to the new version.
+const footer = document.querySelector('footer.info');
+const fresh = footer?.querySelector('[data-fresh]');
+function freshness(buildId) {
+  if (!fresh || !buildId) return;
+  const state = buildId === footer.dataset.build ? 'ok' : 'stale';
+  if (fresh.dataset.fresh === state) return;
+  fresh.dataset.fresh = state;
+  fresh.querySelector('[data-fresh-text]').textContent = state === 'ok' ? 'up to date' : 'new version deployed · reload';
+}
+fresh?.addEventListener('click', e => {
+  if (fresh.dataset.fresh === 'stale') { e.preventDefault(); location.reload(); }
+});
+
+// The time-range links keep the open view (#main, #scale, …): a query change would drop the fragment.
+for (const a of document.querySelectorAll('a[data-keep-hash]')) {
+  a.addEventListener('click', () => { a.href = a.href.split('#')[0] + location.hash; });
 }
 
 function snapshot(s) {
@@ -112,7 +133,7 @@ function connection(state) {
 
 const source = new EventSource('events');
 source.onopen = () => connection('live');
-source.onerror = () => connection('reconnecting');
+source.onerror = () => { connection('reconnecting'); if (fresh?.dataset.fresh === 'ok') fresh.dataset.fresh = 'unknown'; };
 source.addEventListener('snapshot', e => snapshot(JSON.parse(e.data)));
 source.addEventListener('execution', e => upsert(JSON.parse(e.data)));
 source.addEventListener('evicted', e => evict(JSON.parse(e.data).key));
