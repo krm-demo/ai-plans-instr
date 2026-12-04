@@ -1,0 +1,55 @@
+name: dashboard-go-sleep
+run-name: put plans-dashboard to sleep (stop its instance)
+
+# Stops the EC2 instance of https://plans-dashboard.krm-demo.org/ (nothing else: the stack, the address and the
+# deployed jar stay). An instance that is already stopped, or stopping, is left as it is.
+# Run by hand (Actions → dashboard-go-sleep → Run workflow), or by scripts/dashboard-go-sleep.sh.
+# It also happens by itself after an hour with no page open (the alarm plans-dashboard-idle-stop).
+# The opposite is dashboard-wake-up; the three dashboard workflows share one concurrency group.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write      # OIDC: assume krm-demo-github-infra, no stored AWS keys
+
+concurrency:
+  group: plans-dashboard-instance   # shared with dashboard-wake-up and dashboard-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  STACK: plans-dashboard
+  ROLE: arn:aws:iam::560574854768:role/krm-demo-github-infra
+
+jobs:
+  sleep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Stop the instance
+        run: |
+          set -euo pipefail
+          INSTANCE=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+                       --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue" --output text)
+          STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE" \
+                    --query 'Reservations[0].Instances[0].State.Name' --output text)
+          echo "instance $INSTANCE: $STATE"
+          case "$STATE" in
+            stopped)
+              echo "### plans-dashboard is already asleep (instance $INSTANCE stopped)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0 ;;
+            pending)
+              aws ec2 wait instance-running --instance-ids "$INSTANCE" ;;
+          esac
+          [ "$STATE" = stopping ] || aws ec2 stop-instances --instance-ids "$INSTANCE" >/dev/null
+          aws ec2 wait instance-stopped --instance-ids "$INSTANCE"
+          echo "instance $INSTANCE: stopped"
+          echo "### plans-dashboard went to sleep (instance $INSTANCE was $STATE, now stopped)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Wake it up with dashboard-wake-up (or any deploy)." >> "$GITHUB_STEP_SUMMARY"

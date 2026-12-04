@@ -1,12 +1,14 @@
-name: dashboard-wake
-run-name: wake plans-dashboard (start it if it sleeps)
+name: dashboard-wake-up
+run-name: wake up plans-dashboard (start it if it sleeps)
 
 # Makes sure https://plans-dashboard.krm-demo.org/ answers, without building or deploying anything:
 #   - the page answers: it says so (with the build and the uptime from /info) and ends;
 #   - the instance was stopped by its idle alarm: it starts the instance and waits for the page
 #     (the sse-app and Caddy start by themselves at boot, the sse-app with the jar last deployed).
-# Run by hand (Actions → dashboard-wake → Run workflow), or by scripts/dashboard-wake.sh.
-# To deploy a commit, use dashboard-deploy.
+# Run by hand (Actions → dashboard-wake-up → Run workflow), or by scripts/dashboard-wake-up.sh.
+# The opposite is dashboard-go-sleep; to deploy a commit, use dashboard-deploy.
+# All three share one concurrency group: they never run at the same time, a second request waits for the first,
+# and each one first looks at what is already there (an awake dashboard is not woken twice).
 
 on:
   workflow_dispatch:
@@ -16,7 +18,7 @@ permissions:
   id-token: write      # OIDC: assume krm-demo-github-infra, no stored AWS keys
 
 concurrency:
-  group: dashboard-wake
+  group: plans-dashboard-instance   # shared with dashboard-go-sleep and dashboard-deploy
   cancel-in-progress: false
 
 env:

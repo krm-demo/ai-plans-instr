@@ -10,6 +10,8 @@
 A Java library and AWS Lambda functions that save and read `PlanInstructions` in Postgres, and a live dashboard of
 their executions: **[plans-dashboard.krm-demo.org](https://plans-dashboard.krm-demo.org/)** (Server-Sent Events,
 redeployed on every push to `main` that touches it; see [plans-dashboard/README.md](plans-dashboard/README.md)).
+Asleep after an hour without visitors: wake it up with `scripts/dashboard-wake-up.sh` or the workflow
+`dashboard-wake-up` ([scripts/README.md](scripts/README.md), with how to install `gh`).
 
 ## Reports of the latest build of `main`
 
@@ -67,8 +69,9 @@ infra/github-oidc-role.yaml     AWS one-time: the role krm-demo-github-infra of 
 .github/workflows/aurora.yml    by hand: create, start, stop, delete the databases of the benchmark
 .github/workflows/dashboard-deploy.yml  every push touching the dashboard: stack, jar, restart, wait for the page
 .github/workflows/aws-check.yml by hand: what the role krm-demo-github-infra sees in AWS
-.github/workflows/dashboard-wake.yml    by hand: the dashboard is up, or its instance is started
-scripts/dashboard-wake.sh       the same from a terminal (aws or gh), and --deploy, --status
+.github/workflows/dashboard-wake-up.yml   by hand: the dashboard is up, or its instance is started
+.github/workflows/dashboard-go-sleep.yml  by hand: the dashboard's instance is stopped
+scripts/                        dashboard-wake-up.sh, dashboard-go-sleep.sh (through gh); scripts/README.md
 DEPLOY.md                       step by step guide
 LICENSE                         Apache License 2.0
 TODO.md                         what is open: decisions and next steps

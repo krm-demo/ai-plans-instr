@@ -50,23 +50,19 @@ browsers don't support those equally well. HTML is as simple, and it's portable.
 **Scaling with many rows** (not built): `RowModel` is only text plus numbers, so a later SVG view (a row becomes a
 line, focus + context) can bind the same events.
 
-## Is it up? Wake it up
+## Awake or asleep
 
-After an hour with no page open, the instance stops itself (the alarm `plans-dashboard-idle-stop`). Three ways to get
-it back; each one only starts what sleeps, and says so when everything is already up:
-
-- **GitHub:** Actions → [`dashboard-wake`](../.github/workflows/dashboard-wake.yml) → *Run workflow*. It builds
-  nothing; it starts the instance if needed and waits until the page answers. To deploy a commit instead, run
-  [`dashboard-deploy`](../.github/workflows/dashboard-deploy.yml) (it also starts a stopped instance).
-- **The script** [`scripts/dashboard-wake.sh`](../scripts/dashboard-wake.sh): checks the page (and prints the build,
-  the instance and the uptime from `/info`); when it doesn't answer, wakes it with the `aws` CLI if you have a
-  profile for account 560574854768, else through the workflow with `gh`, and waits for the page.
-  `--status` only checks, `--gh` / `--aws` choose the way, `--deploy` deploys the newest `main`.
-- **Ask Claude**, who runs one of the two above.
+After an hour with no page open, the instance stops itself (the alarm `plans-dashboard-idle-stop`). The workflows
+[`dashboard-wake-up`](../.github/workflows/dashboard-wake-up.yml) and
+[`dashboard-go-sleep`](../.github/workflows/dashboard-go-sleep.yml) start and stop it, from the browser (Actions → the
+workflow → *Run workflow*) or from a terminal with [`scripts/dashboard-wake-up.sh`](../scripts/dashboard-wake-up.sh)
+and [`scripts/dashboard-go-sleep.sh`](../scripts/dashboard-go-sleep.sh); nothing runs twice. How, and how to set up
+`gh` for the scripts: [scripts/README.md](../scripts/README.md).
 
 ```
-scripts/dashboard-wake.sh                       # up? if not, wake it
-AWS_PROFILE=krm-demo scripts/dashboard-wake.sh --aws
+scripts/dashboard-wake-up.sh --status                  # up? (build, instance, uptime)
+scripts/dashboard-wake-up.sh                           # wake it up if it sleeps
+scripts/dashboard-go-sleep.sh                          # put it to sleep
 curl -N https://plans-dashboard.krm-demo.org/events    # the raw SSE stream (text/event-stream)
 ```
 

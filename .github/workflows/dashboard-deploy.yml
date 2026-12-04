@@ -26,8 +26,8 @@ permissions:
   id-token: write      # OIDC: assume krm-demo-github-infra, no stored AWS keys
 
 concurrency:
-  group: dashboard-deploy
-  cancel-in-progress: false   # never cut a stack update in the middle
+  group: plans-dashboard-instance   # shared with dashboard-wake-up and dashboard-go-sleep
+  cancel-in-progress: false         # never cut a stack update in the middle
 
 env:
   AWS_REGION: us-east-1
