@@ -78,7 +78,8 @@ final class BenchReport {
             }
             md.append("\n");
         }
-        md.append("\n— : the target has no such query (DynamoDB has neither `DISTINCT ON` nor window functions; it would be a scan or a separate index).\n\n");
+        md.append("\n— : the target has no such query (DynamoDB has neither `DISTINCT ON` nor window functions; it would be a scan or a separate index; ")
+          .append("S3 has no search at all: it stores and returns objects by key).\n\n");
 
         md.append(HOW_TO_READ);
 
@@ -114,19 +115,25 @@ final class BenchReport {
 
             **The scenario**, the same on every target:
             0. *ping*: the cheapest request (`SELECT 1`; in DynamoDB a read of a key that does not
-               exist), a thousand times: the round trip alone. Every other line minus *ping* is the
+               exist; in S3 a HEAD of a key that does not exist), a thousand times: the round trip alone. Every other line minus *ping* is the
                database itself;
             1. *create*: N new plans, ten per user, of random types;
             2. *load by id*: each of them;
             3. *update (version check)*: each of them, with optimistic locking (the stored version must match);
-            4. per user: *lookup(user, type)* (the newest plan of a type that is not cancelled),
+            4. per user (not on S3): *lookup(user, type)* (the newest plan of a type that is not cancelled),
                *plans of a user*, *active plans of a user*, *plans of a DDA account*;
             5. *newest plan per user*: one query over all users, ten times: `DISTINCT ON` in Postgres,
                `ROW_NUMBER() OVER (PARTITION BY …)` in H2, which has no `DISTINCT ON`;
             6. *delete*: each of them.
 
+            **S3** stores each plan as one JSON object (`plans/<id>.json`; version and timestamps in
+            its metadata). *create* is a PUT with `If-None-Match: *`, *update* a PUT with
+            `If-Match: <ETag>` (S3 itself refuses it when the object changed: the optimistic lock),
+            *delete* one DELETE (S3 answers the same whether the key was there or not). Every
+            request is HTTPS to the S3 endpoint, and the SDK adds a checksum to every PUT.
+
             **One operation at a time**, by one thread, over one open connection (JDBC) or the SDK's
-            pool of kept-alive HTTPS connections (DynamoDB). These are latencies of single requests,
+            pool of kept-alive HTTPS connections (DynamoDB, S3). These are latencies of single requests,
             not throughput under load: with many clients in parallel all of these databases do much more
             per second.
 

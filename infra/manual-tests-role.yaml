@@ -3,7 +3,7 @@ Description: >-
   plans: one-time setup for the manual-tests workflow. A role that GitHub Actions of one
   repository assume through OIDC (no stored keys). It may deploy the stack plans-manual-tests,
   open and close the Postgres port for its runner, read the generated password and use the
-  DynamoDB table. Save the output RoleArn as the repository variable MANUAL_TESTS_ROLE_ARN.
+  DynamoDB table and the S3 bucket. Save the output RoleArn as the repository variable MANUAL_TESTS_ROLE_ARN.
 
 Parameters:
   GitHubRepo:
@@ -104,6 +104,13 @@ Resources:
                 Resource:
                   - !Sub arn:aws:dynamodb:*:${AWS::AccountId}:table/plans-manual-tests
                   - !Sub arn:aws:dynamodb:*:${AWS::AccountId}:table/plans-manual-tests/*
+              # the bucket of the stack (plans-manual-tests-<account>-<region>) and its objects
+              - Sid: Bucket
+                Effect: Allow
+                Action: s3:*
+                Resource:
+                  - arn:aws:s3:::plans-manual-tests-*
+                  - arn:aws:s3:::plans-manual-tests-*/*
               # the master password that RDS generates and rotates (rds!cluster-…)
               - Sid: Password
                 Effect: Allow

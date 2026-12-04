@@ -64,7 +64,7 @@
         <spring-cloud.version>2025.1.3</spring-cloud.version>
         <!-- false: after the upload you press "Publish" in the Central portal (safer for a first release) -->
         <central.autoPublish>false</central.autoPublish>
-        <!-- AWS SDK v2: only the manual tests use it (DynamoDB) -->
+        <!-- AWS SDK v2: only the manual tests use it (DynamoDB, S3) -->
         <aws-sdk.version>2.31.0</aws-sdk.version>
         <!-- test reports of every module (see "Reports" below and .github/workflows/build.yml) -->
         <jacoco.version>0.8.14</jacoco.version>

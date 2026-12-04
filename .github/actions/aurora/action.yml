@@ -1,7 +1,7 @@
 name: aurora
 description: >-
-  The databases of the manual tests (infra/manual-tests.yaml: Aurora Serverless v2 PostgreSQL and
-  a DynamoDB table): create, delete, start, stop, open Postgres for this runner and close it again.
+  The databases of the manual tests (infra/manual-tests.yaml: Aurora Serverless v2 PostgreSQL,
+  a DynamoDB table and an S3 bucket): create, delete, start, stop, open Postgres for this runner and close it again.
   AWS credentials must already be in the job (aws-actions/configure-aws-credentials).
 
   Commands:
@@ -10,9 +10,11 @@ description: >-
             changed, starts a stopped cluster and waits until it is available
     start   starts a stopped cluster and waits until it is available
     stop    stops the cluster (AWS starts a stopped cluster again by itself after 7 days)
-    down    deletes the stack: Aurora with its data, the DynamoDB table, the security group
+    down    deletes the stack: Aurora with its data, the DynamoDB table, the S3 bucket (emptied
+            first), the security group
     open    opens the Postgres port for this runner's IP only and puts PLANS_PG_URL,
-            PLANS_PG_USER, PLANS_PG_PASSWORD (masked) and PLANS_DDB_TABLE into the job's environment
+            PLANS_PG_USER, PLANS_PG_PASSWORD (masked), PLANS_DDB_TABLE and PLANS_S3_BUCKET into the
+            job's environment
     close   closes the port again (run it with if: always())
 
 inputs:
@@ -38,6 +40,8 @@ outputs:
     value: ${{ steps.state.outputs.port }}
   table:
     value: ${{ steps.state.outputs.table }}
+  bucket:
+    value: ${{ steps.state.outputs.bucket }}
 
 runs:
   using: composite
@@ -102,8 +106,13 @@ runs:
             ;;
           down)
             if stack_exists; then
+              BUCKET=$(out BucketName)
+              if [ -n "$BUCKET" ] && [ "$BUCKET" != "None" ]; then
+                echo "emptying s3://$BUCKET (CloudFormation deletes only an empty bucket)"
+                aws s3 rm "s3://$BUCKET" --recursive --only-show-errors || true
+              fi
               aws cloudformation delete-stack --stack-name "$STACK"
-              echo "deleting $STACK (Aurora, the DynamoDB table, the security group)…"
+              echo "deleting $STACK (Aurora, the DynamoDB table, the S3 bucket, the security group)…"
               aws cloudformation wait stack-delete-complete --stack-name "$STACK"
             fi
             echo "status=none" >> "$GITHUB_OUTPUT"
@@ -126,6 +135,7 @@ runs:
               echo "PLANS_PG_USER=$(jq -r .username <<< "$CREDS")"
               echo "PLANS_PG_PASSWORD=$PASSWORD"
               echo "PLANS_DDB_TABLE=$(out TableName)"
+              echo "PLANS_S3_BUCKET=$(out BucketName)"
             } >> "$GITHUB_ENV"
             ;;
           close)
@@ -150,5 +160,6 @@ runs:
           echo "host=$(out Endpoint)"
           echo "port=$(out Port)"
           echo "table=$(out TableName)"
+          echo "bucket=$(out BucketName)"
         } >> "$GITHUB_OUTPUT"
         echo "cluster $(out ClusterId): $STATUS"
