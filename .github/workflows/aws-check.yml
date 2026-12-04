@@ -6,6 +6,9 @@ run-name: which AWS account, from ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ plans-dashboard ]
+    paths: [ .github/workflows/aws-check.yml ]
 
 permissions:
   contents: read
