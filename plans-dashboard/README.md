@@ -1,5 +1,8 @@
 # plans-dashboard
 
+**Live: https://plans-dashboard.krm-demo.org/** (redeployed on every push to `main` that touches it, by
+[`dashboard-deploy`](../.github/workflows/dashboard-deploy.yml); the article: [A dashboard that the server keeps live](https://krm-demo.org/plans-dashboard.en.html)).
+
 A live page of `PlanExecution`s: **executed**, **being executed** and **to be executed**, in four views, driven by
 Server-Sent Events. For now a scripted *hollow mock* feeds it, so this module is about the layout only; the reactive
 pipeline of `plans-exec` is not part of it yet.

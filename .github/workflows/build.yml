@@ -69,6 +69,15 @@ jobs:
           path: site
           retention-days: 7
 
+      - name: Links
+        if: always()
+        run: |
+          {
+            echo "### Links"
+            echo "- Live dashboard: **https://plans-dashboard.krm-demo.org/** (deployed by \`dashboard-deploy\`)"
+            echo "- Reports of main: https://krm-demo.github.io/ai-plans-instr/main/"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Fail on failed tests
         run: |
           if grep -l '"color":"e05d44"' site/main/*/badges/tests.json; then
