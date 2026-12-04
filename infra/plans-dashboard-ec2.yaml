@@ -1,0 +1,195 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  plans-dashboard on one EC2 instance (Amazon Linux 2023, arm64, no license fee), redeployed by GitHub Actions
+  (.github/workflows/dashboard-deploy.yml): the workflow uploads the jar to the bucket and restarts the service
+  through SSM. No SSH: port 22 stays closed; a shell is "aws ssm start-session --target <instance>".
+  Deploy with the service role plans-dashboard-cfn (RoleARN) and CAPABILITY_NAMED_IAM.
+
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t4g.small
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  GitHubRepo:
+    Type: String
+    Default: krm-demo/ai-plans-instr
+  GitHubOidcProviderArn:
+    Type: String
+    Description: the account's existing token.actions.githubusercontent.com provider
+  CidrHttp:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: who may open the page (fake data only)
+
+Resources:
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub plans-dashboard-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-jars
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 7 }
+      VersioningConfiguration: { Status: Enabled }
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: plans-dashboard-ec2
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: read-jar
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${ArtifactBucket.Arn}/*
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: plans-dashboard-ec2
+      Roles: [ !Ref InstanceRole ]
+
+  HttpSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: plans-dashboard-http
+      GroupDescription: plans-dashboard, HTTP only (no SSH; use SSM)
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref CidrHttp }
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref ImageId
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [ !GetAtt HttpSecurityGroup.GroupId ]
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 8, VolumeType: gp3, Encrypted: true }
+      Tags:
+        - { Key: Name, Value: plans-dashboard }
+        - { Key: App, Value: plans-dashboard }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y java-21-amazon-corretto-headless
+          useradd --system --home /opt/plans-dashboard --shell /sbin/nologin dashboard || true
+          mkdir -p /opt/plans-dashboard && chown dashboard: /opt/plans-dashboard
+          cat > /etc/systemd/system/plans-dashboard.service <<'UNIT'
+          [Unit]
+          Description=plans-dashboard (the jar comes from s3://${ArtifactBucket}/plans-dashboard.jar)
+          After=network-online.target
+          Wants=network-online.target
+          StartLimitIntervalSec=0
+
+          [Service]
+          User=dashboard
+          WorkingDirectory=/opt/plans-dashboard
+          ExecStartPre=/usr/bin/aws s3 cp --region ${AWS::Region} s3://${ArtifactBucket}/plans-dashboard.jar /opt/plans-dashboard/app.jar
+          ExecStart=/usr/bin/java -Xms128m -Xmx768m -jar /opt/plans-dashboard/app.jar --server.port=80
+          AmbientCapabilities=CAP_NET_BIND_SERVICE
+          Restart=always
+          RestartSec=10
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now plans-dashboard || true
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+      Tags:
+        - { Key: Name, Value: plans-dashboard }
+
+  # Stops the instance after an hour with no page open (an open page receives SSE all the time, about 1 KB/s;
+  # without one, only the SSM agent talks: a few KB per 5 minutes). Start it again in the console: same URL.
+  IdleStop:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: plans-dashboard-idle-stop
+      AlarmDescription: no dashboard page open for an hour, so the instance stops (start it in the console)
+      Namespace: AWS/EC2
+      MetricName: NetworkOut
+      Dimensions:
+        - { Name: InstanceId, Value: !Ref Instance }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 12
+      Threshold: 150000
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Sub arn:aws:automate:${AWS::Region}:ec2:stop
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: plans-dashboard-deploy
+      Description: GitHub Actions of krm-demo/ai-plans-instr upload the jar and restart the service
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHubOidcProviderArn }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepo}:ref:refs/heads/main
+                  - !Sub repo:${GitHubRepo}:ref:refs/heads/plans-dashboard
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${ArtifactBucket.Arn}/plans-dashboard.jar
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
+                  - !Sub arn:aws:ssm:${AWS::Region}::document/AWS-RunShellScript
+              - Effect: Allow
+                Action: [ ssm:GetCommandInvocation, ssm:ListCommandInvocations ]
+                Resource: '*'
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+
+Outputs:
+  Url:
+    Value: !Sub http://${Address}/
+  InstanceId:
+    Value: !Ref Instance
+  Bucket:
+    Value: !Ref ArtifactBucket
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn

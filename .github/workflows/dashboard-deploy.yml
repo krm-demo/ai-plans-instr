@@ -1,0 +1,72 @@
+name: dashboard-deploy
+run-name: deploy plans-dashboard from ${{ github.ref_name }}
+
+# Every push that changes the dashboard (on main or on the branch plans-dashboard) redeploys it to its EC2
+# instance (infra/plans-dashboard-ec2.yaml, stack "plans-dashboard"): build the jar, upload it to S3, restart the
+# service through SSM, wait until the page answers. Open pages reconnect by themselves and get a fresh snapshot.
+# Tests run in build.yml; this only ships.
+
+on:
+  push:
+    branches: [ main, plans-dashboard ]
+    paths:
+      - plans-dashboard/**
+      - plans-core/**
+      - pom.xml
+      - .github/workflows/dashboard-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write      # OIDC: assume plans-dashboard-deploy, no stored AWS keys
+
+concurrency:
+  group: dashboard-deploy
+  cancel-in-progress: true   # only the newest commit matters
+
+env:
+  AWS_REGION: us-east-1
+  STACK: plans-dashboard
+  DEPLOY_ROLE: arn:aws:iam::146766540329:role/plans-dashboard-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build the jar
+        run: mvn -B -q -pl plans-dashboard -am package -Dmaven.test.skip=true
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload and restart
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" \
+                    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          BUCKET=$(out Bucket); INSTANCE=$(out InstanceId); URL=$(out Url)
+          aws s3 cp plans-dashboard/target/plans-dashboard-*.jar "s3://$BUCKET/plans-dashboard.jar"
+          CMD=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
+                  --comment "plans-dashboard ${GITHUB_SHA::8}" \
+                  --parameters 'commands=["systemctl restart plans-dashboard"]' \
+                  --query Command.CommandId --output text)
+          aws ssm wait command-executed --command-id "$CMD" --instance-id "$INSTANCE"
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null "$URL"; then
+              echo "live: $URL (${GITHUB_SHA::8})"
+              echo "### plans-dashboard is live: $URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::$URL does not answer after the restart"; exit 1
