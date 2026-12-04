@@ -249,8 +249,11 @@ class CrudBenchmarkTest {
         return s;
     }
 
-    private static void report(BenchTarget db, Duration firstConnect, int removed, List<OpStats> stats) {
+    private static void report(BenchTarget db, Duration firstConnect, int removed, List<OpStats> stats)
+            throws IOException {
         REPORT.add(new BenchReport.Result(db.kind(), db.name(), db.about(), firstConnect, removed, List.copyOf(stats)));
+        // after every target, not only at the end: a run that hits the job timeout still shows what it measured
+        REPORT.write(REPORTS);
     }
 
     private static PlanInstructions newPlan(String userId, PlanType type) {

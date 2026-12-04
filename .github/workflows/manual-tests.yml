@@ -64,7 +64,8 @@ env:
 jobs:
   manual-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Aurora ~25, DynamoDB ~35 and S3 ~70 minutes for 10 000 plans (one request at a time)
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
