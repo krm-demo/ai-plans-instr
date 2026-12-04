@@ -1,0 +1,103 @@
+name: build
+run-name: build ${{ github.head_ref || github.ref_name }}
+
+# Every pull request and every push to main:
+#   1. build and test every module, with coverage (JaCoCo), test reports (Open Test Reporting) and JavaDoc;
+#   2. assemble the GitHub Pages site (.github/scripts/pages.sh), uploaded as the artifact "pages";
+#   3. on main only: publish it to the gh-pages branch, which GitHub Pages serves:
+#        https://krm-demo.github.io/ai-plans-instr/main/<module>/   tests/, coverage/, apidocs/, badges/
+#        https://krm-demo.github.io/ai-plans-instr/plans-math/      the plans-math demo page
+# With failing tests the reports and red badges are still published, and then the build fails.
+#
+# The badge numbers come from core-utils-badges of krm-demo/core-utils. It is not on Maven Central yet,
+# and it needs nothing but the JDK, so it is compiled from its sources here (a few seconds), at the commit
+# CORE_UTILS_REF. Once it is released, use io.github.krm-demo:core-utils-badges from Maven Central instead.
+#
+# This workflow is the only writer of gh-pages, so every publish replaces the whole branch (force_orphan):
+# old pictures do not pile up in its history.
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CORE_UTILS_REF: d7b6e80cf2191b03e7ff0d309379454950f8b6e8   # krm-demo/core-utils, 4 Dec 2026
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build, test, reports
+        run: mvn -B verify javadoc:javadoc -Dmaven.test.failure.ignore=true
+
+      - name: core-utils-badges from its sources
+        uses: actions/checkout@v4
+        with:
+          repository: krm-demo/core-utils
+          ref: ${{ env.CORE_UTILS_REF }}
+          path: .core-utils
+          sparse-checkout: core-utils-badges/src/main/java
+
+      - name: Compile core-utils-badges
+        run: |
+          javac -d .core-utils/classes $(find .core-utils/core-utils-badges/src/main/java -name '*.java')
+
+      - name: Assemble the site
+        run: .github/scripts/pages.sh site .core-utils/classes
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: site
+          retention-days: 7
+
+      - name: Fail on failed tests
+        run: |
+          if grep -l '"color":"e05d44"' site/main/*/badges/tests.json; then
+            echo "::error::tests failed (see the reports in the artifact \"pages\")"; exit 1
+          fi
+
+  publish:
+    needs: build
+    # also after failed tests, so the red badges and their reports are published
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # push to gh-pages
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages
+          path: site
+
+      - name: Commit to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./site
+          user_name: github-actions[bot]
+          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+          full_commit_message: "Pages from ${{ github.sha }}"
+          force_orphan: true

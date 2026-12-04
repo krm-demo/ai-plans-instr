@@ -1,6 +1,25 @@
 # plans
 
+[![build](https://github.com/krm-demo/ai-plans-instr/actions/workflows/build.yml/badge.svg)](https://github.com/krm-demo/ai-plans-instr/actions/workflows/build.yml)
+[![Reports of main](https://img.shields.io/badge/reports-tests_%C2%B7_coverage_of_main-4D7A97?logo=github&logoColor=f8981d&labelColor=4D7A97)](https://krm-demo.github.io/ai-plans-instr/main/)
+[![plans-math demo](https://img.shields.io/badge/demo-plans--math-4D7A97?logo=github&logoColor=f8981d&labelColor=4D7A97)](https://krm-demo.github.io/ai-plans-instr/plans-math/)
+[![License](https://img.shields.io/badge/license-Apache_2.0-4D7A97)](LICENSE)
+
 A Java library and AWS Lambda functions that save and read `PlanInstructions` in Postgres.
+
+## Reports of the latest build of `main`
+
+Every pull request and every push to `main` runs [`build`](.github/workflows/build.yml): tests, coverage and JavaDoc
+of every module. On `main` they are published on GitHub Pages: **[reports of main](https://krm-demo.github.io/ai-plans-instr/main/)**.
+The badge numbers are made by [`core-utils-badges`](https://github.com/krm-demo/core-utils/tree/main/core-utils-badges)
+of [krm-demo/core-utils](https://github.com/krm-demo/core-utils); see [docs/test-pages.md](docs/test-pages.md).
+
+| Module | Latest build of `main` |
+|---|---|
+| [`plans-core`](plans-core) | [![JUnit tests](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/main/plans-core/badges/tests.json)](https://krm-demo.github.io/ai-plans-instr/main/plans-core/tests/) [![JaCoCo coverage](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/main/plans-core/badges/coverage.json)](https://krm-demo.github.io/ai-plans-instr/main/plans-core/coverage/) [JavaDoc](https://krm-demo.github.io/ai-plans-instr/main/plans-core/apidocs/) |
+| [`plans-exec`](plans-exec) | [![JUnit tests](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/main/plans-exec/badges/tests.json)](https://krm-demo.github.io/ai-plans-instr/main/plans-exec/tests/) [![JaCoCo coverage](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/main/plans-exec/badges/coverage.json)](https://krm-demo.github.io/ai-plans-instr/main/plans-exec/coverage/) [JavaDoc](https://krm-demo.github.io/ai-plans-instr/main/plans-exec/apidocs/) |
+| [`plans-lambda`](plans-lambda) | [![JUnit tests](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/main/plans-lambda/badges/tests.json)](https://krm-demo.github.io/ai-plans-instr/main/plans-lambda/tests/) [![JaCoCo coverage](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/main/plans-lambda/badges/coverage.json)](https://krm-demo.github.io/ai-plans-instr/main/plans-lambda/coverage/) [JavaDoc](https://krm-demo.github.io/ai-plans-instr/main/plans-lambda/apidocs/) |
+| [`plans-math`](plans-math) | [![JUnit tests](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/main/plans-math/badges/tests.json)](https://krm-demo.github.io/ai-plans-instr/main/plans-math/tests/) [![JaCoCo coverage](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/main/plans-math/badges/coverage.json)](https://krm-demo.github.io/ai-plans-instr/main/plans-math/coverage/) [JavaDoc](https://krm-demo.github.io/ai-plans-instr/main/plans-math/apidocs/) |
 
 ## Folders
 
@@ -32,10 +51,13 @@ infra/github-oidc.yaml          AWS one-time: lets GitHub deploy without keys
 infra/manual-tests.yaml         AWS: the databases of the manual tests (Aurora Serverless v2, DynamoDB)
 infra/manual-tests-role.yaml    AWS one-time: the role of the workflows manual-tests and aurora
 .github/actions/aurora/         action: status, up, start, stop, down, open, close of those databases
+.github/workflows/build.yml     every PR and push to main: build, tests, reports; on main also GitHub Pages
+.github/scripts/pages.sh       assembles the GitHub Pages site from the build results
 .github/workflows/release.yml   release workflow
 .github/workflows/manual-tests.yml  by hand: the CRUD benchmark, see plans-lambda/README.md
 .github/workflows/aurora.yml    by hand: create, start, stop, delete the databases of the benchmark
 DEPLOY.md                       step by step guide
+LICENSE                         Apache License 2.0
 docs/test-pages.md             test pages (GitHub Pages) and badges for any repo with JUnit or Jest
 docs/jbang-cli.md               the JBang command line (parked)
 docs/archive.md                 work kept on archive/* branches, not merged, and why

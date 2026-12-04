@@ -9,29 +9,43 @@
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <!-- Maven Central requires this metadata. Replace the placeholders with your own values. -->
+    <!-- Project metadata (Maven Central shows it on the page of an artifact); the same as in core-utils. -->
     <name>plans</name>
     <description>PlanInstructions model and Postgres persistence for plan-instruction Lambdas</description>
-    <url>https://github.com/yourname/plans</url>
+    <url>https://github.com/krm-demo/ai-plans-instr</url>
+    <inceptionYear>2026</inceptionYear>
+    <organization>
+        <name>krm-demo</name>
+        <url>https://krm-demo.org</url>
+    </organization>
     <licenses>
         <license>
             <name>Apache License, Version 2.0</name>
             <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
         </license>
     </licenses>
     <developers>
         <developer>
-            <name>Your Name</name>
-            <url>https://github.com/yourname</url>
+            <id>krm-demo</id>
+            <name>krm-demo</name>
+            <email>krm-demo@users.noreply.github.com</email>
+            <url>https://github.com/krm-demo</url>
+            <organization>krm-demo</organization>
+            <organizationUrl>https://krm-demo.org</organizationUrl>
         </developer>
     </developers>
     <scm child.scm.connection.inherit.append.path="false"
          child.scm.developerConnection.inherit.append.path="false"
          child.scm.url.inherit.append.path="false">
-        <connection>scm:git:https://github.com/yourname/plans.git</connection>
-        <developerConnection>scm:git:ssh://git@github.com/yourname/plans.git</developerConnection>
-        <url>https://github.com/yourname/plans</url>
+        <connection>scm:git:https://github.com/krm-demo/ai-plans-instr.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/krm-demo/ai-plans-instr.git</developerConnection>
+        <url>https://github.com/krm-demo/ai-plans-instr</url>
     </scm>
+    <issueManagement>
+        <system>GitHub Issues</system>
+        <url>https://github.com/krm-demo/ai-plans-instr/issues</url>
+    </issueManagement>
 
     <modules>
         <module>plans-core</module>
@@ -51,6 +65,9 @@
         <central.autoPublish>false</central.autoPublish>
         <!-- AWS SDK v2: only the manual tests use it (DynamoDB) -->
         <aws-sdk.version>2.31.0</aws-sdk.version>
+        <!-- test reports of every module (see "Reports" below and .github/workflows/build.yml) -->
+        <jacoco.version>0.8.14</jacoco.version>
+        <open-test-reporting.version>0.2.5</open-test-reporting.version>
     </properties>
 
     <dependencyManagement>
@@ -91,6 +108,111 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <!--
+      Reports of every module, published on GitHub Pages by .github/workflows/build.yml under main/<module>/:
+        target/open-test-report/   JUnit's Open Test Reporting XML (tests/, as HTML via exec:java@open-test-html)
+        target/surefire-reports/   JUnit XML (the tests badge)
+        target/site/jacoco/        JaCoCo coverage, HTML and XML (coverage/ and the coverage badge)
+        target/reports/apidocs/    JavaDoc of mvn javadoc:javadoc (apidocs/)
+      HTML from a test report, from the repo root:
+        mvn -N exec:java@open-test-html -Dotr.xml=<open-test-report-*.xml> -Dotr.html=<index.html>
+    -->
+    <dependencies>
+        <!-- Writes the Open Test Reporting XML -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-reporting</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>3.11.2</version>
+                    <configuration>
+                        <doclint>none</doclint>
+                        <links>
+                            <link>https://docs.oracle.com/en/java/javase/21/docs/api/</link>
+                        </links>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+        <plugins>
+            <!-- Coverage of the tests: target/site/jacoco (HTML, XML, CSV) -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- @{argLine}: the JaCoCo agent -->
+                    <argLine>@{argLine}</argLine>
+                    <properties>
+                        <configurationParameters>
+                            junit.platform.reporting.open.xml.enabled = true
+                            junit.platform.reporting.output.dir = ${project.build.directory}/open-test-report/tests
+                        </configurationParameters>
+                    </properties>
+                </configuration>
+            </plugin>
+            <!-- exec:java@open-test-html: Open Test Reporting XML -> one HTML page (with the attachments) -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>open-test-html</id>
+                        <goals>
+                            <goal>java</goal>
+                        </goals>
+                        <configuration>
+                            <includePluginDependencies>true</includePluginDependencies>
+                            <includeProjectDependencies>false</includeProjectDependencies>
+                            <mainClass>org.opentest4j.reporting.cli.ReportingCli</mainClass>
+                            <arguments>
+                                <argument>html-report</argument>
+                                <argument>--output</argument>
+                                <argument>${otr.html}</argument>
+                                <argument>${otr.xml}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.opentest4j.reporting</groupId>
+                        <artifactId>open-test-reporting-cli</artifactId>
+                        <version>${open-test-reporting.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+        </plugins>
+    </build>
 
     <profiles>
         <!-- mvn deploy -pl plans-core -am -Prelease : sources, javadoc, signatures, upload to Central -->

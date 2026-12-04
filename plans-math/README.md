@@ -1,6 +1,6 @@
 # <img src="docs/icon-small.svg" width="56" height="32" alt=""> plans-math
 
-[![plans-math](https://github.com/krm-demo/ai-plans-instr/actions/workflows/plans-math.yml/badge.svg)](https://github.com/krm-demo/ai-plans-instr/actions/workflows/plans-math.yml)
+[![build](https://github.com/krm-demo/ai-plans-instr/actions/workflows/build.yml/badge.svg)](https://github.com/krm-demo/ai-plans-instr/actions/workflows/build.yml)
 [![JUnit tests](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/plans-math/badges/tests.json)](https://krm-demo.github.io/ai-plans-instr/plans-math/demo-tests.html)
 [![JaCoCo coverage](https://img.shields.io/endpoint?url=https://krm-demo.github.io/ai-plans-instr/plans-math/badges/coverage.json)](https://krm-demo.github.io/ai-plans-instr/plans-math/jacoco/index.html)
 
@@ -177,22 +177,24 @@ mvn -pl plans-math compile exec:java@docs          # only the pictures, into pla
 `verify` leaves in `plans-math/target/`: `open-test-report/demo/` and `open-test-report/tech/` (Open Test Reporting
 XML and the pictures), `site/jacoco/` (coverage), `reports/apidocs/` (JavaDoc) and `pages/plans-math/` (the demo page
 with its numbers, the pictures, the badge JSON). HTML from a test report:
-`mvn -pl plans-math exec:java@open-test-html -Dotr.xml=… -Dotr.html=…` (as the workflow does).
+`mvn -N exec:java@open-test-html -Dotr.xml=… -Dotr.html=…` from the repo root (as the workflow does).
 
 ## GitHub Pages
 
-Every push to `main` that touches `plans-math/` runs [`.github/workflows/plans-math.yml`](../.github/workflows/plans-math.yml):
-it builds and tests; `DemoPage` (a Thymeleaf template, [`src/site/index.html`](src/site/index.html)) writes the demo
-page with the status list from `Zone` and the numbers of the tests and the coverage; the workflow turns the two
-Open Test Reporting XMLs into HTML, adds them, the coverage report and the JavaDoc, and **commits** the lot to the
-`gh-pages` branch (only the latest: the pictures of old runs do not pile up), which
-GitHub Pages serves at [https://krm-demo.github.io/ai-plans-instr/plans-math/](https://krm-demo.github.io/ai-plans-instr/plans-math/).
+Every pull request and every push to `main` runs [`.github/workflows/build.yml`](../.github/workflows/build.yml) for
+all modules: it builds and tests; `DemoPage` (a Thymeleaf template, [`src/site/index.html`](src/site/index.html)) writes
+the demo page with the status list from `Zone` and the numbers of the tests and the coverage;
+[`.github/scripts/pages.sh`](../.github/scripts/pages.sh) turns the two Open Test Reporting XMLs into HTML and adds
+them, the coverage report, the JavaDoc and the badge numbers (made by `core-utils-badges`). On `main` the workflow
+**commits** the whole site to the `gh-pages` branch (only the latest: the pictures of old runs do not pile up), which
+GitHub Pages serves at [https://krm-demo.github.io/ai-plans-instr/plans-math/](https://krm-demo.github.io/ai-plans-instr/plans-math/);
+the reports of every module are under [main/](https://krm-demo.github.io/ai-plans-instr/main/).
 
 ## Files
 
 ```
-pom.xml                         Thymeleaf; JaCoCo; surefire: demo and technical tests; JavaDoc; exec:java@docs,
-                                @demo-page, @open-test-html
+pom.xml                         Thymeleaf; surefire: demo and technical tests; JavaDoc; exec:java@docs, @demo-page
+                                (JaCoCo and exec:java@open-test-html come from the parent pom)
 src/main/java/org/krmdemo/plansinstr/equilib/
   Sweep                         the parameters, the swept amount at() a balance, snapping
   Zone                          the statuses: titles, colours, terminal or not, the one description of each
