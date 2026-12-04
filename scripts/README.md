@@ -30,7 +30,8 @@ at the same time, and a request made while one runs waits for it (GitHub keeps o
 request replaces an older one that is still waiting). Each one first looks at the state (an awake page is
 not woken again, a stopped instance not stopped again). The scripts add their own check: if a run of the same workflow
 is already queued or running, they watch that run instead of starting another one, and they say which other dashboard
-workflow runs first.
+workflow runs first. Two scripts started at the same moment on one machine take turns (a lock in `$TMPDIR`):
+the first starts the run, the second finds it and watches it too.
 
 The instance also goes to sleep by itself after an hour with no page open (the alarm `plans-dashboard-idle-stop`).
 
