@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  One-time bootstrap for the krm-demo experiments account (560574854768): lets GitHub Actions of
+  krm-demo/ai-plans-instr deploy infrastructure here (role krm-demo-github-infra), without any stored AWS keys.
+  Create it once in the console: CloudFormation, Create stack, Upload a template file, tick "I acknowledge that
+  AWS CloudFormation might create IAM resources with custom names", Submit.
+
+Parameters:
+  CreateOidcProvider:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: "false if this account already has the provider token.actions.githubusercontent.com (IAM, Identity providers)"
+
+Conditions:
+  NewProvider: !Equals [ !Ref CreateOidcProvider, 'true' ]
+
+Resources:
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NewProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [ sts.amazonaws.com ]
+
+  InfraRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: krm-demo-github-infra
+      Description: GitHub Actions of krm-demo/ai-plans-instr deploy the experiments (dashboard, test bank, subdomains)
+      MaxSessionDuration: 3600
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - NewProvider
+                - !Ref GitHubOidc
+                - !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - repo:krm-demo/ai-plans-instr:ref:refs/heads/*
+                  - repo:krm-demo@149853618/ai-plans-instr@1458467325:ref:refs/heads/*
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt InfraRole.Arn
