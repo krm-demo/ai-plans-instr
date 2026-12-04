@@ -71,14 +71,14 @@ public final class StateChartSvg {
         NodeList all = root.getElementsByTagName("*");
         for (int i = 0; i < all.getLength(); i++) {
             Element e = (Element) all.item(i);
+            if ("_top".equals(e.getAttribute("target"))) {
+                e.setAttribute("target", "_blank");   // a link opens next to the dashboard, not over it
+            }
             if (e.hasAttribute("data-status")) {
                 marked.add(e);
             }
         }
         for (Element e : marked) {
-            if ("_top".equals(e.getAttribute("target"))) {
-                e.setAttribute("target", "_blank");
-            }
             String status = e.getAttribute("data-status");
             Box box = boxOf(e);
             boxes.put(status, box);
