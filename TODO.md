@@ -1,0 +1,42 @@
+# TODO
+
+What is open in ai-plans-instr, as of 4 Dec 2026. Everything else is merged on `main` (PRs up to #14, no open PRs)
+and green: https://krm-demo.github.io/ai-plans-instr/main/. Remove an item when it is done.
+
+## 1. Where the database migrations live (decides 2 and 3)
+
+The Flyway migrations of `plan_instructions` are in `plans-lambda` (`resources/db/migration`, V1–V2), so
+`PlanJdbcClientTest` lives there too, although it tests `PlanJdbcClient` of `plans-core`. The coverage shows it:
+`plans-lambda` 0.0% (its 10 tests don't touch its own 4 classes), and `plans-core` 40.1% without them.
+
+To decide:
+- **Move** the migrations and the test into `plans-core` (the archive branch did this:
+  `plans-core/src/main/resources/plans/db/migration`, see [docs/archive.md](docs/archive.md)). `MigrationFunctions`
+  (Flyway location `classpath:db/migration`) then finds them in the `plans-core` jar. Check the Flyway location in the Lambda and run one deploy.
+- **Or keep** them, and add a JaCoCo `report-aggregate` so `plans-core` counts the tests of `plans-lambda`.
+
+## 2. `plan_execution` as a Flyway migration
+
+`plans-exec/src/main/resources/plans/exec/db/plan_execution.sql` is applied by the tests only. Make it the next
+migration (V3) where 1 decides. Then the next deploy creates the table in AWS.
+
+## 3. Versions and releases
+
+The version is fixed at `0.1.0-SNAPSHOT`. core-utils uses `<java>.<line>.<build>` (like `21.30.4`): every internal
+release to GitHub Packages, a public one to Maven Central on demand. To decide whether this repo needs releases at
+all: it is an application (the Lambda jar is deployed by `release.yml`), and only `plans-core` would be a library
+for others.
+
+## 4. `core-utils-badges` from Maven Central
+
+`build.yml` compiles `core-utils-badges` from its sources at `CORE_UTILS_REF`, because it is not on Maven Central yet
+(see TODO 2 of krm-demo/core-utils). After its public release, use `io.github.krm-demo:core-utils-badges` instead.
+
+## 5. Parked
+
+- The JBang command line: [docs/jbang-cli.md](docs/jbang-cli.md).
+- Ideas for `plans-exec`, not built:
+  - a retry limit: count the claims of an execution, and after N move it to FAILED or COMPENSATING, so a broken one
+    stops coming back;
+  - a wake-up by Postgres `LISTEN/NOTIFY` instead of only the timed poll (only a hint: keep the poll as fallback);
+  - outcome events for outside consumers, written in the same transaction as the final state change.

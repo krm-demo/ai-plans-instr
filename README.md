@@ -58,6 +58,7 @@ infra/manual-tests-role.yaml    AWS one-time: the role of the workflows manual-t
 .github/workflows/aurora.yml    by hand: create, start, stop, delete the databases of the benchmark
 DEPLOY.md                       step by step guide
 LICENSE                         Apache License 2.0
+TODO.md                         what is open: decisions and next steps
 docs/test-pages.md             test pages (GitHub Pages) and badges for any repo with JUnit or Jest
 docs/jbang-cli.md               the JBang command line (parked)
 docs/archive.md                 work kept on archive/* branches, not merged, and why
