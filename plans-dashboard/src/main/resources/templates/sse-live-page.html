@@ -32,7 +32,7 @@
     </style>
     <script th:src="@{/sse-live-page.js}" src="../static/sse-live-page.js" defer></script>
 </head>
-<body>
+<body th:attr="data-events=@{${events}},data-page=@{${page}}">
 <header class="top">
     <h1 th:replace="~{fragments/page :: title}">Plan-Execution Dashboard (powered by SSE)</h1>
     <span class="clock" data-text="clock">—</span>
@@ -55,7 +55,7 @@
         to <b>now</b> <span class="live-dot">live</span>
     </span>
     <nav class="ranges" aria-label="Time range">
-        <a th:each="r : ${ranges}" th:href="@{/(range=${r.id()})}" th:text="${r.label()}" data-keep-hash
+        <a th:each="r : ${ranges}" th:href="@{${page}(range=${r.id()})}" th:text="${r.label()}" data-keep-hash
            th:classappend="${r == range} ? 'on'">last day</a>
     </nav>
     <span class="range-note">the range will filter the executions once the reactive pipeline feeds the page</span>

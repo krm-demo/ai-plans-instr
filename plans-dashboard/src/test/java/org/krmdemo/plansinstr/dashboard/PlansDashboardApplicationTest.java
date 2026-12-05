@@ -29,8 +29,16 @@ class PlansDashboardApplicationTest {
     }
 
     @Test
+    void theRootLeadsToThePageWithItsQuery() {
+        client().get().uri("/").exchange()
+                .expectStatus().isFound().expectHeader().location("/sse-live-page");
+        client().get().uri("/?range=week").exchange()
+                .expectStatus().isFound().expectHeader().location("/sse-live-page?range=week");
+    }
+
+    @Test
     void thePageHasTheFourViews() {
-        String html = client().get().uri("/").exchange()
+        String html = client().get().uri("/sse-live-page").exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).returnResult().getResponseBody();
         assertNotNull(html);
@@ -48,12 +56,13 @@ class PlansDashboardApplicationTest {
         assertTrue(html.contains("class=\"info\"") && html.contains("data-build=\"local\""), "the footer, a local build");
         assertTrue(html.contains("https://github.com/krm-demo/ai-plans-instr"), "the GitHub link");
         assertTrue(html.contains("data-text=\"fromDay\""), "the default range: the last day");
-        assertTrue(html.contains("href=\"/?range=hour\""), "the range links");
+        assertTrue(html.contains("href=\"/sse-live-page?range=hour\""), "the range links");
+        assertTrue(html.contains("data-events=\"/sse-live-page/events\""), "the stream of the page");
     }
 
     @Test
     void anotherRangeAndTheInfo() {
-        String html = client().get().uri("/?range=week").exchange()
+        String html = client().get().uri("/sse-live-page?range=week").exchange()
                 .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertNotNull(html);
         assertTrue(html.contains("data-text=\"fromWeek\""), "the last week");
@@ -73,7 +82,7 @@ class PlansDashboardApplicationTest {
         String mappings = client().get().uri("/actuator/mappings").exchange()
                 .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertNotNull(mappings);
-        for (String path : new String[] {"\"/\"", "\"/events\"", "\"/info\"", "\"/actuator/health\""}) {
+        for (String path : new String[] {"\"/\"", "\"/sse-live-page\"", "\"/sse-live-page/events\"", "\"/info\"", "\"/actuator/health\""}) {
             assertTrue(mappings.contains(path), path);
         }
         for (String hidden : new String[] {"/actuator/env", "/actuator/beans", "/actuator/heapdump"}) {
@@ -92,7 +101,7 @@ class PlansDashboardApplicationTest {
 
     @Test
     void theStreamStartsWithASnapshot() {
-        Flux<ServerSentEvent<String>> events = client().get().uri("/events")
+        Flux<ServerSentEvent<String>> events = client().get().uri("/sse-live-page/events")
                 .accept(MediaType.TEXT_EVENT_STREAM).exchange()
                 .expectStatus().isOk()
                 .returnResult(new ParameterizedTypeReference<ServerSentEvent<String>>() {

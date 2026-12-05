@@ -44,14 +44,15 @@ class DashboardScriptsTest {
         assertTrue(r.output().contains("up: " + env.get("DASHBOARD_URL")), r.shown());
         assertTrue(r.output().contains("health   UP"), r.shown());
         assertTrue(line("GET", "/").matcher(r.output()).find(), "GET / is listed: " + r.shown());
-        assertTrue(line("POST", "/").matcher(r.output()).find(), "POST / is listed: " + r.shown());
-        assertTrue(line("GET", "/events").matcher(r.output()).find(), "GET /events is listed: " + r.shown());
+        assertTrue(line("GET", "/sse-live-page").matcher(r.output()).find(), "GET /sse-live-page is listed: " + r.shown());
+        assertTrue(line("POST", "/sse-live-page").matcher(r.output()).find(), "POST /sse-live-page is listed: " + r.shown());
+        assertTrue(line("GET", "/sse-live-page/events").matcher(r.output()).find(), "GET /sse-live-page/events is listed: " + r.shown());
         assertTrue(line("GET", "/actuator/mappings").matcher(r.output()).find(), r.shown());
         assertFalse(r.output().contains("(no description"), "every endpoint is described: " + r.shown());
     }
 
     @Test
-    @DisplayName("dashboard-status.sh --session new: a short SSE connection, then POST / tells what it was sent")
+    @DisplayName("dashboard-status.sh --session new: a short SSE connection, then POST /sse-live-page tells what it was sent")
     void sessionNew() throws Exception {
         ScriptRunner.Result r = ScriptRunner.run("dashboard-status.sh", env, "--session", "new");
         assertEquals(0, r.exitCode(), r.shown());
@@ -64,7 +65,7 @@ class DashboardScriptsTest {
     }
 
     @Test
-    @DisplayName("dashboard-status.sh --session with an unknown id: the 404 of POST /, shown as it is")
+    @DisplayName("dashboard-status.sh --session with an unknown id: the 404 of POST /sse-live-page, shown as it is")
     void sessionUnknown() throws Exception {
         ScriptRunner.Result r = ScriptRunner.run("dashboard-status.sh", env, "--session", "nope");
         assertTrue(r.output().contains("no SSE session nope"), r.shown());

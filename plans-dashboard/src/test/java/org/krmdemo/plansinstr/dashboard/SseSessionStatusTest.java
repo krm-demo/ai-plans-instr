@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** {@code POST /}: the status of one SSE session, named by the id its first event carries. */
+/** {@code POST /sse-live-page}: the status of one SSE session, named by the id its first event carries. */
 @SpringBootTest(properties = {"plans.dashboard.mock.tick=50ms", "plans.dashboard.lookup-cloud=false"})
 class SseSessionStatusTest {
 
@@ -32,7 +32,7 @@ class SseSessionStatusTest {
 
     @Test
     void theFirstEventNamesTheSessionAndPostGivesItsStatus() {
-        ServerSentEvent<String> first = client().get().uri("/events").accept(MediaType.TEXT_EVENT_STREAM).exchange()
+        ServerSentEvent<String> first = client().get().uri("/sse-live-page/events").accept(MediaType.TEXT_EVENT_STREAM).exchange()
                 .expectStatus().isOk()
                 .returnResult(new ParameterizedTypeReference<ServerSentEvent<String>>() {
                 })
@@ -42,7 +42,7 @@ class SseSessionStatusTest {
         assertTrue(m.find(), "the snapshot names its session: " + first.data().substring(0, 200));
         String id = m.group(1);
 
-        String status = client().post().uri("/?session=" + id).exchange()
+        String status = client().post().uri("/sse-live-page?session=" + id).exchange()
                 .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertNotNull(status);
         assertTrue(status.contains("\"id\":\"" + id + "\""), status);
@@ -50,27 +50,27 @@ class SseSessionStatusTest {
         assertTrue(status.contains("\"snapshot\":1"), status);
         assertTrue(status.contains("\"build\":") && status.contains("\"runtime\":"), status);
 
-        String asForm = client().post().uri("/").contentType(MediaType.APPLICATION_FORM_URLENCODED)
+        String asForm = client().post().uri("/sse-live-page").contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .bodyValue("session=" + id).exchange()
                 .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertTrue(asForm != null && asForm.contains(id), "the id as a form field too");
     }
 
     @Test
-    void theActuatorListsBothMethodsOfTheRoot() {
+    void theActuatorListsBothMethodsOfThePage() {
         String mappings = client().get().uri("/actuator/mappings").exchange()
                 .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertNotNull(mappings);
-        assertTrue(mappings.contains("\"methods\":[\"POST\"]"), "POST / in the mappings");
-        assertTrue(mappings.contains("\"methods\":[\"GET\"]"), "GET / in the mappings");
+        assertTrue(mappings.contains("\"methods\":[\"POST\"]"), "POST /sse-live-page in the mappings");
+        assertTrue(mappings.contains("\"methods\":[\"GET\"]"), "GET /sse-live-page in the mappings");
     }
 
     @Test
     void withoutOrWithAnUnknownSession() {
-        String missing = client().post().uri("/").exchange()
+        String missing = client().post().uri("/sse-live-page").exchange()
                 .expectStatus().isBadRequest().expectBody(String.class).returnResult().getResponseBody();
         assertTrue(missing != null && missing.contains("is required"), missing);
-        String unknown = client().post().uri("/?session=nope").exchange()
+        String unknown = client().post().uri("/sse-live-page?session=nope").exchange()
                 .expectStatus().isNotFound().expectBody(String.class).returnResult().getResponseBody();
         assertTrue(unknown != null && unknown.contains("no SSE session nope"), unknown);
     }

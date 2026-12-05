@@ -82,7 +82,7 @@ scripts/dashboard-wake-up.sh --status                  # up? (build, instance, u
 scripts/dashboard-status.sh                            # what runs, health, every URL it serves
 scripts/dashboard-wake-up.sh                           # wake it up if it sleeps
 scripts/dashboard-go-sleep.sh                          # put it to sleep
-curl -N https://plans-dashboard.krm-demo.org/events    # the raw SSE stream (text/event-stream)
+curl -N https://plans-dashboard.krm-demo.org/sse-live-page/events    # the raw SSE stream (text/event-stream)
 ```
 
 ## The page tells about itself
@@ -102,13 +102,15 @@ curl -N https://plans-dashboard.krm-demo.org/events    # the raw SSE stream (tex
 
 ## Endpoints
 
-All public (Caddy passes everything through). `/` answers two methods:
+All public (Caddy passes everything through). The page is named as its template, CSS and JS, and everything of
+it lives under `/sse-live-page`, so more dashboards can share the sub-domain later; `/` only leads to it.
 
 | Method | Path | What |
 |---|---|---|
-| `GET` | `/` | the live page (sse-live-page); `?range=hour\|day\|week\|month`, the view by `#main\|#scale\|#timeline\|#chart` |
-| `POST` | `/` | the status of one SSE session as JSON, `session=<id>` (query or form): [below](#the-sse-session-of-a-page-post-) |
-| `GET` | `/events` | Server-Sent Events of the page (below); every connection is an SSE session |
+| `GET` | `/` | a redirect to `/sse-live-page`, with the query |
+| `GET` | `/sse-live-page` | the live page; `?range=hour\|day\|week\|month`, the view by `#main\|#scale\|#timeline\|#chart` |
+| `POST` | `/sse-live-page` | the status of one SSE session as JSON, `session=<id>` (query or form): [below](#the-sse-session-of-a-page-post-sse-live-page) |
+| `GET` | `/sse-live-page/events` | Server-Sent Events of the page (below); every connection is an SSE session |
 | `GET` | `/info` | build-info, runtime-info, uptime, SSE clients, links: the footer as JSON |
 | `GET` | `/sse-live-page.css`, `/sse-live-page.js` | static files |
 | `GET` | `/actuator/health` (`/liveness`, `/readiness`) | Spring Boot Actuator: `UP` or `DOWN` |
@@ -129,7 +131,7 @@ curl -s https://plans-dashboard.krm-demo.org/actuator/mappings | jq -r '
   | "\($c.methods // ["GET"] | join(","))\t\($c.patterns[0]? // .predicate)\t\($c.produces[0].mediaType? // "")"'
 ```
 
-## Events (`GET /events`)
+## Events (`GET /sse-live-page/events`)
 
 Every event fixes part of the page completely, so **the last event received wins**:
 
@@ -157,14 +159,14 @@ retries with back-off, and a few failures and timeouts. When one ends, the next 
 `HollowMockRunner` moves the clock every `tick` by `tick × speed`, and on start it plays a `warmup` at once.
 The settings are in `application.yml` under `plans.dashboard`.
 
-## The SSE session of a page: `POST /`
+## The SSE session of a page: `POST /sse-live-page`
 
-Every connection to `GET /events` is an **SSE session** with its own id. The first event (`snapshot`) carries it as
+Every connection to `GET /sse-live-page/events` is an **SSE session** with its own id. The first event (`snapshot`) carries it as
 `session`; the footer shows it (panel *SSE session*: since when, how many events, the last one) and the request that
 returns its status:
 
 ```
-curl -s -X POST 'https://plans-dashboard.krm-demo.org/?session=<id>' | jq        # or: -d session=<id>
+curl -s -X POST 'https://plans-dashboard.krm-demo.org/sse-live-page?session=<id>' | jq        # or: -d session=<id>
 scripts/dashboard-status.sh --session <id>      # the same; --session new opens a short SSE connection first
 ```
 

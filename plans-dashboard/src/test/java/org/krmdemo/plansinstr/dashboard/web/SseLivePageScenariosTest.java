@@ -69,7 +69,7 @@ class SseLivePageScenariosTest {
             scenario.feed(app.getBean(ExecutionBoard.class));
             running = scenario;
         }
-        return "http://localhost:" + app.getEnvironment().getProperty("local.server.port") + "/";
+        return "http://localhost:" + app.getEnvironment().getProperty("local.server.port") + "/sse-live-page";
     }
 
     private static void stopApp() {

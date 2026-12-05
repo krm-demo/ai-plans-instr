@@ -51,7 +51,7 @@ class SseLivePagePicturesTest {
     @MethodSource("viewsAndScreens")
     void picture(DashboardView view, Screen screen, TestReporter reporter) {
         // a few clock ticks after the live data: the running bar has grown
-        pictures.take("http://localhost:" + port + "/", view, screen, Duration.ofMillis(1500),
+        pictures.take("http://localhost:" + port + "/sse-live-page", view, screen, Duration.ofMillis(1500),
                 view.id() + "-" + screen.name().toLowerCase(), reporter);
     }
 }
