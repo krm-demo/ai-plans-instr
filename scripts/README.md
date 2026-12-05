@@ -35,6 +35,19 @@ the first starts the run, the second finds it and watches it too.
 
 The instance also goes to sleep by itself after an hour with no page open (the alarm `plans-dashboard-idle-stop`).
 
+## Checking the scripts
+
+After a change to the scripts or the three workflows, run these against the live dashboard (about 5 minutes):
+
+| # | Run | Expect |
+| --- | --- | --- |
+| 1 | `scripts/dashboard-wake-up.sh --status` | `up: …` with build, instance, uptime; exit 0 |
+| 2 | `scripts/dashboard-go-sleep.sh`, then `--status` | the run stops the instance; then `down: …`, exit 1 |
+| 3 | `scripts/dashboard-wake-up.sh` | wakes it; ends with `up: …` |
+| 4 | 3 twice at the same moment (after 2 again) | one run only: the second says `already under way` and watches the same run |
+
+For 4: `scripts/dashboard-wake-up.sh & scripts/dashboard-wake-up.sh & wait`. Last passed on 4 Dec 2026 (PR #17).
+
 ## The GitHub CLI (`gh`)
 
 The scripts start and watch the workflows with [`gh`](https://cli.github.com/), the GitHub CLI; `curl` checks the
