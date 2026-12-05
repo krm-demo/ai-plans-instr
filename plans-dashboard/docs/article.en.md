@@ -1,6 +1,6 @@
 # A dashboard that the server keeps live
 
-> **A draft, kept here.** This article was on [krm-demo.org](https://krm-demo.org) until 2026-12-05. It came off the site because the model under it (`plans-core`) is not finished yet. It returns there once it is. [Русская версия](article.ru.md).
+> **A draft, kept here.** This article was on [krm-demo.org](https://krm-demo.org) until 2026-12-05 and is not going back there: this file is where it lives now.
 
 *PlanExecutions in four views (a table, a scale of amounts, a moving time line and a state chart), kept current by Server-Sent Events. Java renders the page, CSS places everything, and the JavaScript fits on one screen.*
 
