@@ -140,7 +140,7 @@ public final class ExecutionBoard {
     /** The whole board now. */
     public DashboardEvent.Snapshot snapshot() {
         synchronized (lock) {
-            return new DashboardEvent.Snapshot(clock(), summary, List.copyOf(rows.values()));
+            return new DashboardEvent.Snapshot(clock(), summary, List.copyOf(rows.values()), null);
         }
     }
 

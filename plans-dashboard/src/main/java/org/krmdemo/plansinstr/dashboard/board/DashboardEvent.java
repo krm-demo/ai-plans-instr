@@ -24,8 +24,17 @@ public sealed interface DashboardEvent {
     /**
      * The whole board, sent first on every connection (also after a reconnect), so a page that
      * joins late is correct at once. Rows not in it are removed by the page.
+     *
+     * @param session the id of the SSE session this snapshot opens ({@code POST /} with {@code session=<id>} gives
+     *                its status); {@code null} in the board's own snapshot, set per connection
      */
-    record Snapshot(Clock clock, Summary summary, List<Execution> rows) implements DashboardEvent {
+    record Snapshot(Clock clock, Summary summary, List<Execution> rows, String session) implements DashboardEvent {
+
+        /** The same snapshot, for the SSE session {@code id}. */
+        public Snapshot forSession(String id) {
+            return new Snapshot(clock, summary, rows, id);
+        }
+
         public String eventName() {
             return "snapshot";
         }

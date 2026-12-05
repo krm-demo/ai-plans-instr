@@ -169,6 +169,8 @@ footer.info a:hover { color: #fff; border-bottom-color: #e2e8f0; }
 .info-panel dd { margin: 0; color: #e2e8f0; line-height: 1.45; }
 .info-panel q { color: #cbd5e1; font-style: italic; }
 .info-panel .dim { color: #94a3b8; }
+.info-panel code { font-size: 11.5px; color: #e2e8f0; background: #1e293b; padding: 1px 6px; border-radius: 4px;
+  word-break: break-all; user-select: all; }
 @media (max-width: 720px) { .info-where, .info-more { display: none; } }
 
 /* ---- the error page ---- */

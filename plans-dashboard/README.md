@@ -108,3 +108,25 @@ through `AuditStatus`'s own transitions (`balance`, `checkPassed`, `swept`, `fai
 retries with back-off, and a few failures and timeouts. When one ends, the next one of its plan is scheduled.
 `HollowMockRunner` moves the clock every `tick` by `tick × speed`, and on start it plays a `warmup` at once.
 The settings are in `application.yml` under `plans.dashboard`.
+
+## The SSE session of a page: `POST /`
+
+Every connection to `GET /events` is an **SSE session** with its own id. The first event (`snapshot`) carries it as
+`session`; the footer shows it (panel *SSE session*: since when, how many events, the last one) and the request that
+returns its status:
+
+```
+curl -s -X POST 'https://plans-dashboard.krm-demo.org/?session=<id>' | jq        # or: -d session=<id>
+```
+
+```json
+{
+  "session": { "id": "…", "open": true, "connectedAt": "…", "connectedFor": "3m 12s", "eventsSent": 812,
+               "lastEventAt": "…", "lastEvent": "clock", "eventsByName": { "clock": 790, "execution": 14, … } },
+  "build": { … }, "runtime": { … }, "uptime": "…", "sseClients": 1, "sseSessionsOpen": 1, "links": { … }
+}
+```
+
+`session` is required (400 without it); an unknown id gives 404, and a closed session stays known for 10 minutes
+(`"open": false`, with `closedAt` and `closedBy`). The same `POST /` with the same id is where a page will later
+change its own session (how often the clock ticks, which events it wants).
