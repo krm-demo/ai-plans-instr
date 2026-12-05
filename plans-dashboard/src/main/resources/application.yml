@@ -8,6 +8,18 @@ server:
   port: ${PORT:8080}
   shutdown: graceful
 
+# read-only and public, like the page: what runs, is it healthy, which URLs it serves (scripts/dashboard-status.sh)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, mappings
+  info:
+    java:
+      enabled: true
+    os:
+      enabled: true
+
 plans:
   dashboard:
     zone: America/New_York
