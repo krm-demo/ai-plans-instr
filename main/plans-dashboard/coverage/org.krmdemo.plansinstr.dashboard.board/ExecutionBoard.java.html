@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExecutionBoard.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.board</a> &gt; <span class="el_source">ExecutionBoard.java</span></div><h1>ExecutionBoard.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.board;
+
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionPhase;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionView;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
+import reactor.util.concurrent.Queues;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
+/**
+ * What the dashboard shows: the current state of every execution on the board, and the stream
+ * of changes. Whatever feeds it (the hollow mock now, the real pipeline later) calls
+ * {@link #upsert} with the full state of one execution and {@link #tick} with the time.
+ *
+ * &lt;p&gt;Every change is published as a {@link DashboardEvent}. {@link #events()} starts each
+ * subscriber with a {@link DashboardEvent.Snapshot} and then the live changes; both are taken
+ * under one lock, so nothing falls between them and nothing comes twice.
+ *
+ * &lt;p&gt;Only the newest {@code keepExecuted} executed rows stay; older ones are
+ * {@linkplain DashboardEvent.Evicted evicted}. Rows being executed and to be executed always stay.
+ *
+ * &lt;p&gt;A subscriber that falls more than {@link #SUBSCRIBER_BUFFER} events behind gets an error and
+ * its stream ends; the browser's {@code EventSource} reconnects and starts again from a snapshot.
+ */
+public final class ExecutionBoard {
+
+    /** Events buffered per subscriber before it is dropped (it reconnects and gets a snapshot). */
+    public static final int SUBSCRIBER_BUFFER = 4096;
+
+<span class="fc" id="L45">    private final Object lock = new Object();</span>
+    private final Function&lt;Instant, Map&lt;String, String&gt;&gt; clockTexts;
+    private final RowRenderer renderer;
+    private final int keepExecuted;
+    private final Duration timeLineSpan;
+    private final double timeLineNow;
+
+<span class="fc" id="L52">    private final Map&lt;UUID, DashboardEvent.Execution&gt; rows = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L53">    private final Deque&lt;UUID&gt; executed = new ArrayDeque&lt;&gt;();</span>
+<span class="fc" id="L54">    private final Map&lt;UUID, ExecutionView.PlanRef&gt; lanes = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L55">    private final Sinks.Many&lt;DashboardEvent&gt; hub = Sinks.many().multicast().directBestEffort();</span>
+    private long seq;
+    private Instant now;
+    private DashboardEvent.Summary summary;
+
+    public ExecutionBoard(RowRenderer renderer, Instant start, int keepExecuted,
+                          Duration timeLineSpan, double timeLineNow) {
+<span class="fc" id="L62">        this(renderer, start, keepExecuted, timeLineSpan, timeLineNow, now -&gt; Map.of());</span>
+<span class="fc" id="L63">    }</span>
+
+    /**
+     * @param clockTexts more texts for every {@code clock} event, from the board's time (for example the page
+     *                   footer's uptime, or the left ends of the time ranges)
+     */
+    public ExecutionBoard(RowRenderer renderer, Instant start, int keepExecuted,
+                          Duration timeLineSpan, double timeLineNow,
+<span class="fc" id="L71">                          Function&lt;Instant, Map&lt;String, String&gt;&gt; clockTexts) {</span>
+<span class="fc" id="L72">        this.clockTexts = Objects.requireNonNull(clockTexts, &quot;clockTexts&quot;);</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">        if (keepExecuted &lt; 0) {</span>
+<span class="nc" id="L74">            throw new IllegalArgumentException(&quot;keepExecuted &lt; 0&quot;);</span>
+        }
+<span class="pc bpc" id="L76" title="2 of 4 branches missed.">        if (timeLineNow &lt;= 0 || timeLineNow &gt;= 1) {</span>
+<span class="nc" id="L77">            throw new IllegalArgumentException(&quot;timeLineNow must be inside (0, 1)&quot;);</span>
+        }
+<span class="fc" id="L79">        this.renderer = Objects.requireNonNull(renderer, &quot;renderer&quot;);</span>
+<span class="fc" id="L80">        this.now = Objects.requireNonNull(start, &quot;start&quot;);</span>
+<span class="fc" id="L81">        this.keepExecuted = keepExecuted;</span>
+<span class="fc" id="L82">        this.timeLineSpan = Objects.requireNonNull(timeLineSpan, &quot;timeLineSpan&quot;);</span>
+<span class="fc" id="L83">        this.timeLineNow = timeLineNow;</span>
+<span class="fc" id="L84">        this.summary = computeSummary();</span>
+<span class="fc" id="L85">    }</span>
+
+    /** Puts the full current state of one execution on the board (the last call wins). */
+    public void upsert(ExecutionView view) {
+<span class="fc" id="L89">        synchronized (lock) {</span>
+<span class="fc" id="L90">            UUID id = view.executionId();</span>
+<span class="fc" id="L91">            DashboardEvent.Execution previous = rows.get(id);</span>
+<span class="fc" id="L92">            DashboardEvent.Execution event = new DashboardEvent.Execution(++seq, view, renderer.render(view));</span>
+<span class="fc" id="L93">            rows.put(id, event);</span>
+<span class="fc" id="L94">            lanes.putIfAbsent(view.plan().planId(), view.plan());</span>
+<span class="fc bfc" id="L95" title="All 4 branches covered.">            boolean wasExecuted = previous != null &amp;&amp; previous.execution().phase() == ExecutionPhase.EXECUTED;</span>
+<span class="fc bfc" id="L96" title="All 4 branches covered.">            if (view.phase() == ExecutionPhase.EXECUTED &amp;&amp; !wasExecuted) {</span>
+<span class="fc" id="L97">                executed.addLast(id);</span>
+            }
+<span class="fc" id="L99">            emit(event);</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            while (executed.size() &gt; keepExecuted) {</span>
+<span class="fc" id="L101">                UUID oldest = executed.removeFirst();</span>
+<span class="fc" id="L102">                rows.remove(oldest);</span>
+<span class="fc" id="L103">                emit(new DashboardEvent.Evicted(++seq, oldest.toString()));</span>
+<span class="fc" id="L104">            }</span>
+<span class="fc" id="L105">            DashboardEvent.Summary next = computeSummary();</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">            if (!next.equals(summary)) {</span>
+<span class="fc" id="L107">                summary = next;</span>
+<span class="fc" id="L108">                emit(summary);</span>
+            }
+<span class="fc" id="L110">        }</span>
+<span class="fc" id="L111">    }</span>
+
+    /** The time moved on. */
+    public void tick(Instant now) {
+<span class="fc" id="L115">        synchronized (lock) {</span>
+<span class="fc" id="L116">            this.now = Objects.requireNonNull(now, &quot;now&quot;);</span>
+<span class="fc" id="L117">            emit(clock());</span>
+<span class="fc" id="L118">        }</span>
+<span class="fc" id="L119">    }</span>
+
+    /** A snapshot, then every change; one stream per page. */
+    public Flux&lt;DashboardEvent&gt; events() {
+<span class="fc" id="L123">        return Flux.defer(() -&gt; {</span>
+<span class="fc" id="L124">            Sinks.Many&lt;DashboardEvent&gt; mine = Sinks.many().unicast()</span>
+<span class="fc" id="L125">                    .onBackpressureBuffer(Queues.&lt;DashboardEvent&gt;get(SUBSCRIBER_BUFFER).get());</span>
+            Disposable link;
+            DashboardEvent.Snapshot first;
+<span class="fc" id="L128">            synchronized (lock) {</span>
+<span class="fc" id="L129">                link = hub.asFlux().subscribe(event -&gt; {</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">                    if (mine.tryEmitNext(event).isFailure()) {</span>
+<span class="nc" id="L131">                        mine.tryEmitError(new IllegalStateException(&quot;subscriber too slow: reconnect for a snapshot&quot;));</span>
+                    }
+<span class="fc" id="L133">                });</span>
+<span class="fc" id="L134">                first = snapshot();</span>
+<span class="fc" id="L135">            }</span>
+<span class="fc" id="L136">            return Flux.concat(Mono.just(first), mine.asFlux()).doFinally(signal -&gt; link.dispose());</span>
+        });
+    }
+
+    /** The whole board now. */
+    public DashboardEvent.Snapshot snapshot() {
+<span class="fc" id="L142">        synchronized (lock) {</span>
+<span class="fc" id="L143">            return new DashboardEvent.Snapshot(clock(), summary, List.copyOf(rows.values()), null);</span>
+        }
+    }
+
+    /** The plans seen so far, in the order they first appeared: the Time-Line's lanes. */
+    public List&lt;ExecutionView.PlanRef&gt; lanes() {
+<span class="fc" id="L149">        synchronized (lock) {</span>
+<span class="fc" id="L150">            return List.copyOf(lanes.values());</span>
+        }
+    }
+
+    /** How many subscribers listen now. */
+    public int subscribers() {
+<span class="fc" id="L156">        return hub.currentSubscriberCount();</span>
+    }
+
+    private void emit(DashboardEvent event) {
+<span class="fc" id="L160">        hub.tryEmitNext(event);   // with no subscriber it is simply not delivered</span>
+<span class="fc" id="L161">    }</span>
+
+    private DashboardEvent.Clock clock() {
+<span class="fc" id="L164">        Duration past = Duration.ofMillis(Math.round(timeLineSpan.toMillis() * timeLineNow));</span>
+<span class="fc" id="L165">        Map&lt;String, String&gt; text = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L166">        text.put(&quot;clock&quot;, renderer.clockText(now));</span>
+<span class="fc" id="L167">        text.put(&quot;tlFrom&quot;, renderer.timeText(now.minus(past)));</span>
+<span class="fc" id="L168">        text.put(&quot;tlNow&quot;, renderer.timeText(now));</span>
+<span class="fc" id="L169">        text.put(&quot;tlTo&quot;, renderer.timeText(now.minus(past).plus(timeLineSpan)));</span>
+<span class="fc" id="L170">        text.putAll(clockTexts.apply(now));</span>
+<span class="fc" id="L171">        return new DashboardEvent.Clock(now, text, Map.of(&quot;now&quot;, renderer.seconds(now)));</span>
+    }
+
+    private DashboardEvent.Summary computeSummary() {
+<span class="fc" id="L175">        Map&lt;String, Integer&gt; counts = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        for (AuditStatus s : AuditStatus.values()) {</span>
+<span class="fc" id="L177">            counts.put(s.name(), 0);</span>
+        }
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        for (ExecutionPhase p : ExecutionPhase.values()) {</span>
+<span class="fc" id="L180">            counts.put(p.name(), 0);</span>
+        }
+<span class="fc" id="L182">        List&lt;Double&gt; amounts = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        for (DashboardEvent.Execution row : rows.values()) {</span>
+<span class="fc" id="L184">            ExecutionView v = row.execution();</span>
+<span class="fc" id="L185">            counts.merge(v.auditStatus().name(), 1, Integer::sum);</span>
+<span class="fc" id="L186">            counts.merge(v.phase().name(), 1, Integer::sum);</span>
+<span class="fc" id="L187">            Map&lt;String, Double&gt; vars = row.row().vars();</span>
+<span class="fc" id="L188">            Stream.of(&quot;tmin&quot;, &quot;tmax&quot;, &quot;x&quot;, &quot;a&quot;, &quot;l&quot;).map(vars::get).filter(Objects::nonNull).forEach(amounts::add);</span>
+<span class="fc" id="L189">        }</span>
+<span class="fc" id="L190">        double[] scale = niceScale(amounts.stream().mapToDouble(Double::doubleValue).min().orElse(0),</span>
+<span class="fc" id="L191">                amounts.stream().mapToDouble(Double::doubleValue).max().orElse(1));</span>
+<span class="fc" id="L192">        double min = scale[0];</span>
+<span class="fc" id="L193">        double max = scale[1];</span>
+<span class="fc" id="L194">        int steps = (int) scale[3];</span>
+
+<span class="fc" id="L196">        Map&lt;String, String&gt; text = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L197">        text.put(&quot;scaleMin&quot;, RowRenderer.money(java.math.BigDecimal.valueOf(Math.round(min)), currency()));</span>
+<span class="fc" id="L198">        text.put(&quot;scaleMax&quot;, RowRenderer.money(java.math.BigDecimal.valueOf(Math.round(max)), currency()));</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        for (int i = 0; i &lt;= MAX_SCALE_STEPS; i++) {   // the page has a placeholder for each; unused ones stay empty</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">            text.put(&quot;tick&quot; + i, i &gt; steps ? &quot;&quot; : RowRenderer.compactMoney(min + i * scale[2], currency()));</span>
+        }
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        for (String name : counts.keySet()) {</span>
+<span class="fc" id="L203">            text.put(&quot;count&quot; + name, counts.get(name).toString());</span>
+<span class="fc" id="L204">        }</span>
+<span class="fc" id="L205">        Map&lt;String, Double&gt; vars = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L206">        vars.put(&quot;min&quot;, min);</span>
+<span class="fc" id="L207">        vars.put(&quot;max&quot;, max);</span>
+<span class="fc" id="L208">        vars.put(&quot;range&quot;, max - min);</span>
+<span class="fc" id="L209">        vars.put(&quot;steps&quot;, (double) steps);</span>
+<span class="fc" id="L210">        return new DashboardEvent.Summary(counts, text, vars);</span>
+    }
+
+    /** The Amount-Scale's ticks: its range is cut into this many equal steps at least, a tick at each end of a step. */
+    public static final int MIN_SCALE_STEPS = 4;
+    /** ... and this many at most. */
+    public static final int MAX_SCALE_STEPS = 6;
+
+    /**
+     * The tightest scale over [lo, hi] of {@link #MIN_SCALE_STEPS} to {@link #MAX_SCALE_STEPS} equal round steps
+     * (see {@link #niceScale(double, double, int)}); of two equally tight ones, the one with fewer steps.
+     *
+     * @return {min, max, step, steps}
+     */
+    static double[] niceScale(double lo, double hi) {
+<span class="fc" id="L225">        double[] best = null;</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        for (int steps = MIN_SCALE_STEPS; steps &lt;= MAX_SCALE_STEPS; steps++) {</span>
+<span class="fc" id="L227">            double[] s = niceScale(lo, hi, steps);</span>
+<span class="fc bfc" id="L228" title="All 4 branches covered.">            if (best == null || s[1] - s[0] &lt; best[1] - best[0] - 1e-9) {</span>
+<span class="fc" id="L229">                best = s;</span>
+            }
+        }
+<span class="fc" id="L232">        return best;</span>
+    }
+
+    /**
+     * A scale that holds [lo, hi] in {@code steps} equal steps of a round size (1, 1.5, 2, 2.5, 3, 4 or 5 times a
+     * power of ten), starting at a multiple of the step, so 0 is a tick whenever the scale crosses it.
+     *
+     * @return {min, max, step, steps}
+     */
+    static double[] niceScale(double lo, double hi, int steps) {
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        if (hi &lt;= lo) {</span>
+<span class="fc" id="L243">            hi = lo + 1;</span>
+        }
+<span class="fc" id="L245">        double step = roundStep((hi - lo) / steps);</span>
+        while (true) {
+<span class="fc" id="L247">            double min = Math.floor(lo / step) * step;</span>
+<span class="fc bfc" id="L248" title="All 2 branches covered.">            if (min + steps * step &gt;= hi) {</span>
+<span class="fc" id="L249">                return new double[]{min, min + steps * step, step, steps};</span>
+            }
+<span class="fc" id="L251">            step = roundStep(step * 1.0001);</span>
+<span class="fc" id="L252">        }</span>
+    }
+
+    private static double roundStep(double atLeast) {
+<span class="fc" id="L256">        double power = Math.pow(10, Math.floor(Math.log10(atLeast)));</span>
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        for (double m : new double[]{1, 1.5, 2, 2.5, 3, 4, 5, 10}) {</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">            if (m * power &gt;= atLeast * 0.999_999) {</span>
+<span class="fc" id="L259">                return m * power;</span>
+            }
+        }
+<span class="nc" id="L262">        return 10 * power;</span>
+    }
+
+    private java.util.Currency currency() {
+<span class="fc" id="L266">        return lanes.values().stream().findFirst().map(ExecutionView.PlanRef::currency)</span>
+<span class="fc" id="L267">                .orElse(java.util.Currency.getInstance(&quot;USD&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

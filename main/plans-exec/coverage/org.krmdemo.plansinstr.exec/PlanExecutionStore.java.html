@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlanExecutionStore.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-exec</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.exec</a> &gt; <span class="el_source">PlanExecutionStore.java</span></div><h1>PlanExecutionStore.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.exec;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Storage of {@link PlanExecution} used as a queue (blocking calls; the poller and pipeline run
+ * them on their own scheduler).
+ *
+ * &lt;p&gt;Claiming takes a lease: the row is invisible to other pollers until the lease ends. Every
+ * claim and every write increments {@code version}; a write with an older version fails with
+ * {@link LeaseLostException}, because someone else claimed the row after this worker's lease
+ * ended.
+ */
+public interface PlanExecutionStore {
+
+    /** Stores a new execution; it becomes due at its {@code scheduledAt}. Returns it with version 1. */
+    PlanExecution insert(PlanExecution execution);
+
+    /**
+     * Claims up to {@code limit} due, unfinished executions that no one else holds, and leases
+     * them for {@code lease}. Concurrent callers never get the same row.
+     */
+    List&lt;PlanExecution&gt; claimDue(int limit, Duration lease);
+
+    /** Saves progress and extends the lease. Returns the stored state with its new version. */
+    PlanExecution checkpoint(PlanExecution execution, Duration lease) throws LeaseLostException;
+
+    /**
+     * In one transaction: saves the finished execution (it will not be claimed again) and inserts
+     * the next one, if any. Returns the stored finished execution.
+     */
+    PlanExecution complete(PlanExecution finished, Optional&lt;PlanExecution&gt; next) throws LeaseLostException;
+
+    /** Thrown when the row's version is not the one this worker holds. */
+    final class LeaseLostException extends RuntimeException {
+        public LeaseLostException(String message) {
+<span class="fc" id="L40">            super(message);</span>
+<span class="fc" id="L41">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

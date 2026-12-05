@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlanSearchCriteria.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model</a> &gt; <span class="el_source">PlanSearchCriteria.java</span></div><h1>PlanSearchCriteria.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model;
+
+import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
+import org.krmdemo.plansinstr.core.model.enums.PlanType;
+import lombok.Builder;
+import java.time.LocalDateTime;
+import java.util.Currency;
+import java.util.Set;
+
+/**
+ * Filters for {@code search}. Every field is optional; supplied filters are combined with AND.
+ * Results are ordered by creation time, newest first.
+ *
+ * @param userId        exact user id
+ * @param planTypes     match any of these types
+ * @param planStatuses  match any of these statuses
+ * @param currency      exact currency
+ * @param ddaAccNum     exact DDA account number
+ * @param invAccNum     exact investment account number
+ * @param createdFrom   created at or after this instant (inclusive)
+ * @param createdTo     created before this instant (exclusive)
+ * @param limit         page size; defaults to 50, capped at 500
+ * @param offset        number of rows to skip; defaults to 0
+ */
+@Builder(toBuilder = true)
+public record PlanSearchCriteria(
+        String userId,
+        Set&lt;PlanType&gt; planTypes,
+        Set&lt;PlanStatus&gt; planStatuses,
+        Currency currency,
+        String ddaAccNum,
+        String invAccNum,
+        LocalDateTime createdFrom,
+        LocalDateTime createdTo,
+        Integer limit,
+        Integer offset) {
+
+    public static final int DEFAULT_LIMIT = 50;
+    public static final int MAX_LIMIT = 500;
+
+<span class="nc" id="L41">    public PlanSearchCriteria {</span>
+<span class="nc bnc" id="L42" title="All 2 branches missed.">        planTypes = planTypes == null ? Set.of() : Set.copyOf(planTypes);</span>
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        planStatuses = planStatuses == null ? Set.of() : Set.copyOf(planStatuses);</span>
+<span class="nc bnc" id="L44" title="All 4 branches missed.">        limit = (limit == null || limit &lt; 1) ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);</span>
+<span class="nc bnc" id="L45" title="All 4 branches missed.">        offset = (offset == null || offset &lt; 0) ? 0 : offset;</span>
+<span class="nc" id="L46">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

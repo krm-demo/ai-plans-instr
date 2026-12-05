@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MoneyMoveStage.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model.enums</a> &gt; <span class="el_source">MoneyMoveStage.java</span></div><h1>MoneyMoveStage.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model.enums;
+
+import java.util.List;
+
+/**
+ * The money move: the two stages after the cash sweep, which move {@code sweptAmt}. Out of the scope of the cash
+ * sweep (not implemented here); the money-move status says which pair, and in which order.
+ *
+ * &lt;ul&gt;
+ *   &lt;li&gt;{@code SWEPT_IN}: {@link #TRADE_SWEPT_IN}, then {@link #TRANSFER_SWEPT_IN}: sell in the investment account,
+ *       then transfer the money to the DDA;&lt;/li&gt;
+ *   &lt;li&gt;{@code SWEPT_OUT}: {@link #TRANSFER_SWEPT_OUT}, then {@link #TRADE_SWEPT_OUT}: transfer the excess from the
+ *       DDA, then buy in the investment account.&lt;/li&gt;
+ * &lt;/ul&gt;
+ */
+<span class="nc" id="L16">public enum MoneyMoveStage {</span>
+
+    /** {@code TradeSweptInStage}: sell {@code sweptAmt} in the investment account. */
+<span class="nc" id="L19">    TRADE_SWEPT_IN,</span>
+    /** {@code TransferSweptInStage}: transfer {@code sweptAmt} to the DDA. */
+<span class="nc" id="L21">    TRANSFER_SWEPT_IN,</span>
+    /** {@code TransferSweptOutStage}: transfer {@code sweptAmt} from the DDA. */
+<span class="nc" id="L23">    TRANSFER_SWEPT_OUT,</span>
+    /** {@code TradeSweptOutStage}: buy for {@code sweptAmt} in the investment account. */
+<span class="nc" id="L25">    TRADE_SWEPT_OUT;</span>
+
+    /** The stages, in order, that an execution in {@code status} is forwarded to; empty for any other status. */
+    public static List&lt;MoneyMoveStage&gt; after(AuditStatus status) {
+<span class="nc bnc" id="L29" title="All 3 branches missed.">        return switch (status) {</span>
+<span class="nc" id="L30">            case SWEPT_IN -&gt; List.of(TRADE_SWEPT_IN, TRANSFER_SWEPT_IN);</span>
+<span class="nc" id="L31">            case SWEPT_OUT -&gt; List.of(TRANSFER_SWEPT_OUT, TRADE_SWEPT_OUT);</span>
+<span class="nc" id="L32">            case null, default -&gt; List.of();</span>
+        };
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

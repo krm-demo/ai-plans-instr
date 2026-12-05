@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PositionsAuditEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model.events</a> &gt; <span class="el_source">PositionsAuditEvent.java</span></div><h1>PositionsAuditEvent.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model.events;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import lombok.Builder;
+import lombok.With;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonTypeName;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Objects;
+
+/**
+ * The investment account's current market value, and the two limits of plans-math that follow from it:
+ * &lt;ul&gt;
+ *   &lt;li&gt;{@code sweptInMax} (&lt;i&gt;A&lt;/i&gt;) = {@code marketValue}: more cannot come back;&lt;/li&gt;
+ *   &lt;li&gt;{@code sweptOutMax} (&lt;i&gt;L&lt;/i&gt;) = {@code moneyMoveMax − marketValue}: the room left under the total.&lt;/li&gt;
+ * &lt;/ul&gt;
+ * Only {@code marketValue} and {@code moneyMoveMax} (the total in force at the moment of the fetch) are stored; the
+ * two limits are calculated, and derived into the execution. Produced by {@code PositionsRetriever}, after the split.
+ *
+ * &lt;p&gt;A data retriever decides nothing: a fetched event keeps the status it found ({@code LOW_BALANCE} or
+ * {@code HIGH_BALANCE}). A failed fetch carries the failure of that branch's checkpoint ({@code CHECK_LOW_*} or
+ * {@code CHECK_HIGH_*}).
+ *
+ * @param marketValue  the investment account's market value; {@code null} when the fetch failed
+ * @param moneyMoveMax the total ({@code TOTAL_MONEY_MOVE_MAX}) the limit {@code sweptOutMax} is taken from
+ */
+@JsonTypeName(&quot;POSITIONS&quot;)
+@Builder(toBuilder = true)
+public record PositionsAuditEvent(@With Timeline timeline, AuditStatus status, BigDecimal marketValue,
+                                  BigDecimal moneyMoveMax, String error) implements DataAuditEvent {
+
+<span class="nc" id="L35">    public PositionsAuditEvent {</span>
+<span class="nc" id="L36">        Objects.requireNonNull(timeline, &quot;timeline&quot;);</span>
+<span class="nc" id="L37">        Objects.requireNonNull(status, &quot;status&quot;);</span>
+<span class="nc bnc" id="L38" title="All 2 branches missed.">        if (status.carriesData()) {</span>
+<span class="nc" id="L39">            Objects.requireNonNull(marketValue, &quot;marketValue&quot;);</span>
+<span class="nc" id="L40">            Objects.requireNonNull(moneyMoveMax, &quot;moneyMoveMax&quot;);</span>
+        }
+<span class="nc" id="L42">    }</span>
+
+    /** The positions fetched in the status {@code from}, which they keep. */
+    public static PositionsAuditEvent fetched(Instant at, AuditStatus from, BigDecimal marketValue,
+                                              BigDecimal moneyMoveMax) {
+<span class="nc" id="L47">        return new PositionsAuditEvent(Timeline.at(at), from, marketValue, moneyMoveMax, null);</span>
+    }
+
+    /** The failure of the checkpoint {@code from} belongs to. */
+    public static PositionsAuditEvent failed(Instant at, AuditStatus from, Throwable cause) {
+<span class="nc" id="L52">        return new PositionsAuditEvent(Timeline.at(at), from.failure(Failures.isTimeout(cause)), null, null,</span>
+<span class="nc" id="L53">                String.valueOf(cause));</span>
+    }
+
+    /** &lt;i&gt;A&lt;/i&gt;: {@code marketValue}; calculated. */
+    @JsonIgnore
+    public BigDecimal sweptInMax() {
+<span class="nc" id="L59">        return marketValue;</span>
+    }
+
+    /** &lt;i&gt;L&lt;/i&gt;: {@code moneyMoveMax − marketValue}; calculated. */
+    @JsonIgnore
+    public BigDecimal sweptOutMax() {
+<span class="nc bnc" id="L65" title="All 4 branches missed.">        return marketValue == null || moneyMoveMax == null ? null : moneyMoveMax.subtract(marketValue);</span>
+    }
+
+    @Override
+    public PlanExecution derive(PlanExecution input) {
+<span class="nc" id="L70">        return input.withPositions(sweptInMax(), sweptOutMax());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DashboardEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.board</a> &gt; <span class="el_source">DashboardEvent.java</span></div><h1>DashboardEvent.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.board;
+
+import org.krmdemo.plansinstr.dashboard.model.ExecutionView;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The events of the SSE stream ({@code GET /sse-live-page/events}). The SSE event name is {@link #eventName()};
+ * the data is the record as JSON.
+ *
+ * &lt;p&gt;Every event fixes part of the page completely, so the last one received wins:
+ * {@link Snapshot} the whole page, {@link Execution} one row in every view, {@link Summary}
+ * the counts and the amount scale, {@link Clock} the time.
+ */
+public sealed interface DashboardEvent {
+
+    /** The SSE event name. */
+    @JsonIgnore
+    String eventName();
+
+    /**
+     * The whole board, sent first on every connection (also after a reconnect), so a page that
+     * joins late is correct at once. Rows not in it are removed by the page.
+     *
+     * @param session the id of the SSE session this snapshot opens ({@code POST /sse-live-page} with {@code session=&lt;id&gt;} gives
+     *                its status); {@code null} in the board's own snapshot, set per connection
+     */
+<span class="fc" id="L31">    record Snapshot(Clock clock, Summary summary, List&lt;Execution&gt; rows, String session) implements DashboardEvent {</span>
+
+        /** The same snapshot, for the SSE session {@code id}. */
+        public Snapshot forSession(String id) {
+<span class="fc" id="L35">            return new Snapshot(clock, summary, rows, id);</span>
+        }
+
+        public String eventName() {
+<span class="fc" id="L39">            return &quot;snapshot&quot;;</span>
+        }
+    }
+
+    /**
+     * The full current state of one execution.
+     *
+     * @param seq       increases with every event of the board: the page ignores an event older
+     *                  than what a row already shows
+     * @param execution the state (the draft schema of the real pipeline)
+     * @param row       what the page binds, computed from {@code execution}
+     */
+<span class="fc" id="L51">    record Execution(long seq, ExecutionView execution, RowModel row) implements DashboardEvent {</span>
+        public String eventName() {
+<span class="fc" id="L53">            return &quot;execution&quot;;</span>
+        }
+    }
+
+    /** An executed row left the board (only the newest executed rows are kept). */
+<span class="fc" id="L58">    record Evicted(long seq, String key) implements DashboardEvent {</span>
+        public String eventName() {
+<span class="nc" id="L60">            return &quot;evicted&quot;;</span>
+        }
+    }
+
+    /**
+     * Counts and scales across all rows.
+     *
+     * @param counts number of executions per {@code AuditStatus} name and per {@code ExecutionPhase} name
+     * @param text   texts by placeholder name (for example the scale's edge labels)
+     * @param vars   CSS custom properties for the page root: {@code min}, {@code max}, {@code range}
+     *               of the Amount-Scale
+     */
+<span class="fc" id="L72">    record Summary(Map&lt;String, Integer&gt; counts, Map&lt;String, String&gt; text, Map&lt;String, Double&gt; vars)</span>
+            implements DashboardEvent {
+        public String eventName() {
+<span class="fc" id="L75">            return &quot;summary&quot;;</span>
+        }
+    }
+
+    /**
+     * The (simulated) time: the Time-Line moves by {@code vars.now}.
+     *
+     * @param now  the time
+     * @param text texts: {@code clock}, and the times at the Time-Line's edges
+     * @param vars {@code now}: seconds since the origin
+     */
+<span class="fc" id="L86">    record Clock(Instant now, Map&lt;String, String&gt; text, Map&lt;String, Double&gt; vars) implements DashboardEvent {</span>
+        public String eventName() {
+<span class="fc" id="L88">            return &quot;clock&quot;;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

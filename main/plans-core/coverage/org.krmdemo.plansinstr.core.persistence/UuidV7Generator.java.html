@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UuidV7Generator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.persistence</a> &gt; <span class="el_source">UuidV7Generator.java</span></div><h1>UuidV7Generator.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.persistence;
+
+import java.security.SecureRandom;
+import java.util.UUID;
+
+/**
+ * Generates time-ordered UUIDv7 values (RFC 9562).
+ *
+ * &lt;p&gt;Layout: 48-bit Unix time in milliseconds, version 7, a 12-bit counter, variant bits and
+ * 62 random bits. Ids from one generator are strictly increasing, even when many are created
+ * in the same millisecond or the clock steps backwards. Postgres compares {@code uuid}
+ * values bytewise, so {@code ORDER BY plan_id} matches creation order.
+ *
+ * &lt;p&gt;Ids created concurrently by different generator instances (e.g. two Lambda instances)
+ * in the same millisecond are ordered randomly relative to each other.
+ */
+<span class="fc" id="L17">public final class UuidV7Generator {</span>
+
+<span class="fc" id="L19">    private final SecureRandom random = new SecureRandom();</span>
+<span class="fc" id="L20">    private long lastMillis = -1L;</span>
+    private int counter;
+
+    /**
+     * Returns the next id. Its embedded timestamp is at least {@code nowMillis}; it can be
+     * one or more milliseconds later if the clock went backwards or the counter ran out.
+     * Read the timestamp back with {@link #timestampMillis(UUID)}.
+     */
+    public synchronized UUID next(long nowMillis) {
+<span class="fc" id="L29">        long ts = Math.max(nowMillis, lastMillis);</span>
+<span class="fc bfc" id="L30" title="All 2 branches covered.">        if (ts &gt; lastMillis) {</span>
+<span class="fc" id="L31">            counter = random.nextInt(1 &lt;&lt; 11); // start in the lower half to leave headroom</span>
+<span class="pc bpc" id="L32" title="1 of 2 branches missed.">        } else if (++counter &gt; 0xFFF) {</span>
+<span class="nc" id="L33">            ts = lastMillis + 1;               // counter exhausted: move to the next millisecond</span>
+<span class="nc" id="L34">            counter = random.nextInt(1 &lt;&lt; 11);</span>
+        }
+<span class="fc" id="L36">        lastMillis = ts;</span>
+<span class="fc" id="L37">        long msb = (ts &lt;&lt; 16) | 0x7000L | counter;</span>
+<span class="fc" id="L38">        long lsb = (random.nextLong() &amp; 0x3FFF_FFFF_FFFF_FFFFL) | 0x8000_0000_0000_0000L;</span>
+<span class="fc" id="L39">        return new UUID(msb, lsb);</span>
+    }
+
+    /**
+     * The smallest UUIDv7 of a millisecond. Ids created at or after {@code epochMillis} are
+     * {@code &gt;=} it and ids created before are {@code &lt;} it, so a range of creation times is a
+     * range of ids.
+     */
+    public static UUID firstOf(long epochMillis) {
+<span class="nc" id="L48">        return new UUID((epochMillis &lt;&lt; 16) | 0x7000L, 0x8000_0000_0000_0000L);</span>
+    }
+
+    /** Extracts the creation time (epoch milliseconds) embedded in a UUIDv7. */
+    public static long timestampMillis(UUID uuid) {
+<span class="fc" id="L53">        return uuid.getMostSignificantBits() &gt;&gt;&gt; 16;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

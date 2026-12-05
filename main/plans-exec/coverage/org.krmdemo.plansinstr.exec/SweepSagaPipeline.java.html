@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SweepSagaPipeline.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-exec</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.exec</a> &gt; <span class="el_source">SweepSagaPipeline.java</span></div><h1>SweepSagaPipeline.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.exec;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.model.PlanFrequency;
+import org.krmdemo.plansinstr.core.model.PlanInstructions;
+import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
+import org.krmdemo.plansinstr.core.persistence.UuidV7Generator;
+import reactor.core.Disposable;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.DoubleSupplier;
+import java.util.function.Function;
+
+/**
+ * The saga: poller → stages → checkpoints → completion and the next execution.
+ *
+ * &lt;pre&gt;
+ * poller.poll()                       endless Flux of claimed executions
+ *   .flatMap(execute, maxExecutions)  up to maxExecutions at once
+ *
+ * execute(claimed):
+ *   unknown events?  → leave it; the lease expires and a newer worker takes it
+ *   for each stage:  pe = stage.apply(pe), then checkpoint (version check, extends the lease);
+ *                    stages after the first failure are skipped
+ *   complete:        save as finished and insert the next execution, in one transaction.
+ *                    The next one embeds a copy of the plan instructions current at that
+ *                    moment (planInstr); there is no join to plan_instructions afterwards.
+ * &lt;/pre&gt;
+ *
+ * &lt;p&gt;Errors of one execution (including a lost lease) are logged and do not stop the pipeline;
+ * the execution is retried when its lease expires.
+ */
+public final class SweepSagaPipeline implements AutoCloseable {
+
+<span class="fc" id="L42">    private static final System.Logger LOG = System.getLogger(SweepSagaPipeline.class.getName());</span>
+
+    /**
+     * When to run a plan next: the {@code scheduledAt} of the next execution, given the finished one and the plan
+     * instructions as they are now; empty = do not reschedule.
+     */
+    @FunctionalInterface
+    public interface NextRunPolicy {
+        Optional&lt;Instant&gt; nextRunAfter(PlanExecution finished, PlanInstructions current);
+
+        /**
+         * The plan's {@link PlanFrequency}, of the plan instructions as they are now (a changed frequency applies
+         * from the next run): in the first matching slot that begins after both the finished execution's
+         * {@code scheduledAt} and the moment it completes, at {@code fraction} of the slot
+         * ({@link PlanFrequency#next}). A one-time plan, or one without a frequency, is not rescheduled.
+         *
+         * @param clock    when the execution completes
+         * @param fraction where in the slot the next run is due, in {@code [0, 1)}: uniform at random in production
+         *                 ({@code ThreadLocalRandom.current()::nextDouble}), fixed in tests
+         */
+        static NextRunPolicy byFrequency(Clock clock, DoubleSupplier fraction) {
+<span class="fc" id="L63">            return (finished, current) -&gt; Optional.ofNullable(current.planFrequency())</span>
+<span class="fc" id="L64">                    .flatMap(frequency -&gt; frequency.next(finished.scheduledAt(), clock.instant(),</span>
+<span class="fc" id="L65">                            fraction.getAsDouble()));</span>
+        }
+    }
+
+    private final SweepSagaPostgresPoller poller;
+    private final List&lt;SweepSagaStage&gt; stages;
+    private final PlanExecutionStore store;
+    private final Function&lt;UUID, Optional&lt;PlanInstructions&gt;&gt; currentPlanInstr;
+    private final NextRunPolicy nextRun;
+    private final SweepSagaProperties properties;
+    private final Scheduler dbScheduler;
+    private final Clock clock;
+<span class="fc" id="L77">    private final UuidV7Generator ids = new UuidV7Generator();</span>
+
+    private volatile Disposable subscription;
+
+    /**
+     * @param currentPlanInstr loads the plan instructions as they are now, by plan id
+     *                         (e.g. {@code planJdbcClient::load}); used only to create the next
+     *                         execution
+     */
+    public SweepSagaPipeline(SweepSagaPostgresPoller poller,
+                             List&lt;SweepSagaStage&gt; stages,
+                             PlanExecutionStore store,
+                             Function&lt;UUID, Optional&lt;PlanInstructions&gt;&gt; currentPlanInstr,
+                             NextRunPolicy nextRun,
+                             SweepSagaProperties properties,
+                             Scheduler dbScheduler,
+<span class="fc" id="L93">                             Clock clock) {</span>
+<span class="fc" id="L94">        this.poller = Objects.requireNonNull(poller, &quot;poller&quot;);</span>
+<span class="fc" id="L95">        this.stages = List.copyOf(stages);</span>
+<span class="fc" id="L96">        this.store = Objects.requireNonNull(store, &quot;store&quot;);</span>
+<span class="fc" id="L97">        this.currentPlanInstr = Objects.requireNonNull(currentPlanInstr, &quot;currentPlanInstr&quot;);</span>
+<span class="fc" id="L98">        this.nextRun = Objects.requireNonNull(nextRun, &quot;nextRun&quot;);</span>
+<span class="fc" id="L99">        this.properties = Objects.requireNonNull(properties, &quot;properties&quot;);</span>
+<span class="fc" id="L100">        this.dbScheduler = Objects.requireNonNull(dbScheduler, &quot;dbScheduler&quot;);</span>
+<span class="fc" id="L101">        this.clock = Objects.requireNonNull(clock, &quot;clock&quot;);</span>
+<span class="fc" id="L102">    }</span>
+
+    /** Starts polling and executing. Calling it again while running does nothing. */
+    public synchronized void start() {
+<span class="pc bpc" id="L106" title="3 of 4 branches missed.">        if (subscription != null &amp;&amp; !subscription.isDisposed()) {</span>
+<span class="nc" id="L107">            return;</span>
+        }
+<span class="fc" id="L109">        LOG.log(System.Logger.Level.INFO, &quot;starting saga pipeline with stages {0}&quot;, stages);</span>
+<span class="fc" id="L110">        subscription = poller.poll()</span>
+<span class="fc" id="L111">                .flatMap(claimed -&gt; execute(claimed).onErrorResume(error -&gt; {</span>
+<span class="nc" id="L112">                    LOG.log(System.Logger.Level.WARNING,</span>
+<span class="nc" id="L113">                            &quot;execution &quot; + claimed.executionId() + &quot; failed; retried after its lease&quot;, error);</span>
+<span class="nc" id="L114">                    return Mono.empty();</span>
+<span class="fc" id="L115">                }), properties.maxExecutions())</span>
+<span class="fc" id="L116">                .subscribe();</span>
+<span class="fc" id="L117">    }</span>
+
+    /** Stops polling; executions in flight are cancelled and retried after their lease. */
+    public synchronized void stop() {
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">        if (subscription != null) {</span>
+<span class="fc" id="L122">            subscription.dispose();</span>
+<span class="fc" id="L123">            subscription = null;</span>
+        }
+<span class="fc" id="L125">    }</span>
+
+    @Override
+    public void close() {
+<span class="fc" id="L129">        stop();</span>
+<span class="fc" id="L130">    }</span>
+
+    public boolean isRunning() {
+<span class="fc" id="L133">        Disposable current = subscription;</span>
+<span class="pc bpc" id="L134" title="2 of 4 branches missed.">        return current != null &amp;&amp; !current.isDisposed();</span>
+    }
+
+    /** Schedules the first execution of a plan. */
+    public Mono&lt;PlanExecution&gt; schedule(PlanInstructions planInstr, Instant scheduledAt) {
+<span class="fc" id="L139">        return onDb(() -&gt; store.insert(PlanExecution.schedule(newId(), planInstr, scheduledAt)));</span>
+    }
+
+    /**
+     * Runs one claimed execution through all stages and completes it. Empty when the execution
+     * has events this build does not know (it is left for a newer worker).
+     */
+    public Mono&lt;PlanExecution&gt; execute(PlanExecution claimed) {
+<span class="fc bfc" id="L147" title="All 2 branches covered.">        if (claimed.hasUnknownEvents()) {</span>
+<span class="fc" id="L148">            LOG.log(System.Logger.Level.INFO,</span>
+<span class="fc" id="L149">                    &quot;execution {0} has unknown events; leaving it to a newer worker&quot;, claimed.executionId());</span>
+<span class="fc" id="L150">            return Mono.empty();</span>
+        }
+<span class="fc" id="L152">        Mono&lt;PlanExecution&gt; run = Mono.just(claimed);</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        for (SweepSagaStage stage : stages) {</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">            run = run.flatMap(execution -&gt; execution.auditStatus().isFailed()</span>
+<span class="fc" id="L155">                    ? Mono.just(execution)</span>
+<span class="fc" id="L156">                    : stage.apply(execution).flatMap(this::checkpoint));</span>
+<span class="fc" id="L157">        }</span>
+<span class="fc" id="L158">        return run.flatMap(this::complete);</span>
+    }
+
+    private Mono&lt;PlanExecution&gt; checkpoint(PlanExecution execution) {
+<span class="fc" id="L162">        return onDb(() -&gt; store.checkpoint(execution, properties.lease()));</span>
+    }
+
+    private Mono&lt;PlanExecution&gt; complete(PlanExecution finished) {
+<span class="fc" id="L166">        return onDb(() -&gt; store.complete(finished, nextExecution(finished)));</span>
+    }
+
+    /** The next execution: a new id, the plan instructions as they are now, the next run time. */
+    private Optional&lt;PlanExecution&gt; nextExecution(PlanExecution finished) {
+<span class="fc" id="L171">        return currentPlanInstr.apply(finished.planInstr().planId())</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">                .filter(planInstr -&gt; planInstr.planStatus() == PlanStatus.ACTIVE)</span>
+<span class="fc" id="L173">                .flatMap(planInstr -&gt; nextRun.nextRunAfter(finished, planInstr)</span>
+<span class="fc" id="L174">                        .map(at -&gt; PlanExecution.schedule(newId(), planInstr, at)));</span>
+    }
+
+    private UUID newId() {
+<span class="fc" id="L178">        return ids.next(clock.millis());</span>
+    }
+
+    private &lt;T&gt; Mono&lt;T&gt; onDb(java.util.concurrent.Callable&lt;T&gt; call) {
+<span class="fc" id="L182">        return Mono.fromCallable(call).subscribeOn(dbScheduler);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

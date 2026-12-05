@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlanInstructions.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model</a> &gt; <span class="el_source">PlanInstructions.java</span></div><h1>PlanInstructions.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model;
+
+import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
+import org.krmdemo.plansinstr.core.model.enums.PlanType;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.Builder;
+import lombok.With;
+
+import java.time.LocalDateTime;
+import java.util.Currency;
+import java.util.UUID;
+
+/**
+ * Persistent plan instructions: what a user asked the bank to do with their two accounts, and how often. Created,
+ * changed, paused and cancelled through the REST API ({@code plans-lambda}); every {@link PlanExecution} embeds a
+ * copy of them as they were when it was scheduled. The domain:
+ * &lt;a href=&quot;https://github.com/krm-demo/ai-plans-instr/blob/main/plans-core/docs/domain.md&quot;&gt;plans-core/docs/domain.md&lt;/a&gt;
+ * §4; every property:
+ * &lt;a href=&quot;https://github.com/krm-demo/ai-plans-instr/blob/main/plans-core/docs/model-spec.md&quot;&gt;plans-core/docs/model-spec.md&lt;/a&gt;.
+ *
+ * &lt;p&gt;Build one with {@link #builder()}, change one with {@link #toBuilder()} (or {@code withRestInfo}); JSON uses
+ * the canonical constructor, so the validation below applies to both.
+ *
+ * &lt;p&gt;Create vs. update is decided by {@code version}: a {@code null} version means the
+ * record is new and will be inserted (its {@code planId} must be {@code null} and is
+ * generated); a non-null version means an update that only succeeds if it equals the stored
+ * version (optimistic locking).
+ *
+ * &lt;p&gt;The whole record is stored in the {@code payload} JSONB column; {@code planId},
+ * {@code createdAt}, {@code updatedAt} and {@code version} are also real columns, and the
+ * column values are authoritative when a record is read back.
+ *
+ * @param planId      primary key, a time-ordered UUIDv7 generated on create (must be
+ *                    {@code null} on create)
+ * @param planType    kind of plan
+ * @param planStatus  lifecycle state (active, paused, cancelled)
+ * @param userId      owner of the plan
+ * @param ddaAccInfo  funding account details
+ * @param invAccInfo  investment account details
+ * @param currency    ISO 4217 currency of the plan
+ * @param thresholdInfo threshold and nominal limits; optional
+ * @param planFrequency how often the plan runs, and in which {@link TimeSlot} of the day: gives the
+ *                    {@code scheduledAt} of the first execution and of each next one ({@code ONE_TIME}: none).
+ *                    Required: a plan without it is not scheduled or rescheduled
+ * @param restInfo    who saved it, when, and on which build; set by the server on every save
+ * @param createdAt   set by the repository on create (UTC); ignored on input
+ * @param updatedAt   set by the repository on every save (UTC); ignored on input
+ * @param version     starts at 0 and is incremented by every successful update
+ */
+@Builder(toBuilder = true)
+<span class="nc" id="L53">public record PlanInstructions(</span>
+        UUID planId,
+        @NotNull PlanType planType,
+        @NotNull PlanStatus planStatus,
+        @NotBlank String userId,
+        @NotNull @Valid DdaAccInfo ddaAccInfo,
+        @NotNull @Valid InvAccInfo invAccInfo,
+        @NotNull Currency currency,
+        @Valid ThresholdsInfo thresholdInfo,
+        @NotNull @Valid PlanFrequency planFrequency,
+        @With @Valid RestInfo restInfo,
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt,
+        Long version) {
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

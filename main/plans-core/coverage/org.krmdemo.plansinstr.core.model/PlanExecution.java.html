@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlanExecution.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model</a> &gt; <span class="el_source">PlanExecution.java</span></div><h1>PlanExecution.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model;
+
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import org.krmdemo.plansinstr.core.model.events.AuditEvent;
+import org.krmdemo.plansinstr.core.model.events.UnknownAuditEvent;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.Builder;
+import lombok.With;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Persistent saga state of one run of a plan: an immutable snapshot that every audit event
+ * turns into a new snapshot.
+ *
+ * &lt;p&gt;A saga stage reduces the events of its retrievers with
+ * {@code planExecOut = auditEvent.applyTo(planExecOut)} (or {@link #applyAll}). Because each
+ * step returns a new object, the input every retriever received is never changed under it.
+ *
+ * &lt;p&gt;Derived amounts are stored as Postgres {@code numeric(18,2)}: the constructor rounds them
+ * to 2 decimals (half-even) and rejects values with more than 16 integer digits, so the record,
+ * its JSON and the column always hold the same value.
+ *
+ * &lt;p&gt;&lt;b&gt;When it runs.&lt;/b&gt; {@code scheduledAt} comes from the plan's {@link PlanFrequency}: a random instant inside
+ * the frequency's {@link TimeSlot} (two hours of a day, UTC), so the executions of many plans do not all start at
+ * one moment. The execution itself does not use the frequency; when it completes, the frequency of the plan
+ * instructions as they are then gives the {@code scheduledAt} of the next execution (none for a one-time plan).
+ * Its slot ({@link #timeSlot()}) and the offset in it ({@link #slotOffset()}) are calculated, for display.
+ *
+ * &lt;p&gt;Build one with {@link #schedule} (a new execution) or {@link #builder()}; the saga changes it only through
+ * {@link #apply}. JSON uses the canonical constructor. The domain:
+ * &lt;a href=&quot;https://github.com/krm-demo/ai-plans-instr/blob/main/plans-core/docs/domain.md&quot;&gt;plans-core/docs/domain.md&lt;/a&gt;
+ * §5–6; every property:
+ * &lt;a href=&quot;https://github.com/krm-demo/ai-plans-instr/blob/main/plans-core/docs/model-spec.md&quot;&gt;plans-core/docs/model-spec.md&lt;/a&gt;
+ * §3.
+ *
+ * @param executionId    id of this run
+ * @param planInstr      the plan instructions as they were when this run was scheduled, embedded
+ *                       by value: the execution never joins or refers to the
+ *                       {@code plan_instructions} table, so a later edit or deletion of the plan
+ *                       cannot change or break it. The next run copies the plan instructions
+ *                       current at that moment.
+ * @param scheduledAt    when the run is due, to the millisecond: inside a slot of the plan's frequency
+ * @param auditStatus    derived: last status, except that the first failure sticks
+ * @param balance        derived: the DDA's balance &lt;i&gt;x&lt;/i&gt;, from {@code BalanceAuditEvent}
+ * @param sweptInMax     derived: &lt;i&gt;A&lt;/i&gt;, what can come back from the investment account, from
+ *                       {@code PositionsAuditEvent}
+ * @param sweptOutMax    derived: &lt;i&gt;L&lt;/i&gt;, what the investment account can still take, from
+ *                       {@code PositionsAuditEvent}
+ * @param sweptAmt       derived: what the money move moves, from {@code SweptAmountAuditEvent}
+ * @param auditEvents    every event applied so far, in the order applied
+ * @param version        optimistic-locking version of the stored row; {@code null} before insert
+ */
+@Builder(toBuilder = true)
+public record PlanExecution(
+        UUID executionId,
+        PlanInstructions planInstr,
+        Instant scheduledAt,
+        AuditStatus auditStatus,
+        @With BigDecimal balance,
+        BigDecimal sweptInMax,
+        BigDecimal sweptOutMax,
+        @With BigDecimal sweptAmt,
+        List&lt;AuditEvent&gt; auditEvents,
+        @With Long version) {
+
+    /** Scale of the {@code numeric(18,2)} columns. */
+    public static final int AMOUNT_SCALE = 2;
+    /** Precision of the {@code numeric(18,2)} columns. */
+    public static final int AMOUNT_PRECISION = 18;
+
+<span class="nc" id="L79">    public PlanExecution {</span>
+<span class="nc" id="L80">        Objects.requireNonNull(executionId, &quot;executionId&quot;);</span>
+<span class="nc" id="L81">        Objects.requireNonNull(planInstr, &quot;planInstr&quot;);</span>
+<span class="nc" id="L82">        Objects.requireNonNull(scheduledAt, &quot;scheduledAt&quot;);</span>
+<span class="nc" id="L83">        Objects.requireNonNull(auditStatus, &quot;auditStatus&quot;);</span>
+<span class="nc" id="L84">        balance = numeric18x2(&quot;balance&quot;, balance);</span>
+<span class="nc" id="L85">        sweptInMax = numeric18x2(&quot;sweptInMax&quot;, sweptInMax);</span>
+<span class="nc" id="L86">        sweptOutMax = numeric18x2(&quot;sweptOutMax&quot;, sweptOutMax);</span>
+<span class="nc" id="L87">        sweptAmt = numeric18x2(&quot;sweptAmt&quot;, sweptAmt);</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">        auditEvents = auditEvents == null ? List.of() : List.copyOf(auditEvents);</span>
+<span class="nc" id="L89">    }</span>
+
+    /**
+     * A new, not yet stored execution of {@code planInstr}, due at {@code scheduledAt} (from its
+     * {@link PlanFrequency}). A plan without a frequency is not scheduled.
+     */
+    public static PlanExecution schedule(UUID executionId, PlanInstructions planInstr, Instant scheduledAt) {
+<span class="nc" id="L96">        Objects.requireNonNull(planInstr.planFrequency(), &quot;planInstr.planFrequency&quot;);</span>
+<span class="nc" id="L97">        return new PlanExecution(executionId, planInstr, scheduledAt, AuditStatus.SCHEDULED,</span>
+<span class="nc" id="L98">                null, null, null, null, List.of(), null);</span>
+    }
+
+    /** How often the plan runs: of the embedded plan instructions. Calculated. */
+    @JsonIgnore
+    public PlanFrequency planFrequency() {
+<span class="nc" id="L104">        return planInstr.planFrequency();</span>
+    }
+
+    /** The slot {@code scheduledAt} is in (UTC). Calculated, for display. */
+    @JsonIgnore
+    public TimeSlot timeSlot() {
+<span class="nc" id="L110">        return TimeSlot.of(scheduledAt);</span>
+    }
+
+    /** {@code 2026-DEC-05 (Sat) #5}: the date and slot of {@code scheduledAt}. Calculated, for display. */
+    @JsonIgnore
+    public String slotLabel() {
+<span class="nc" id="L116">        return TimeSlot.label(scheduledAt);</span>
+    }
+
+    /** How far into its slot the run is due, in {@code [00:00, 120:00)}. Calculated, for display. */
+    @JsonIgnore
+    public Duration slotOffset() {
+<span class="nc" id="L122">        return TimeSlot.offsetOf(scheduledAt);</span>
+    }
+
+    /**
+     * Applies one event: the event computes the derived properties (only when its status
+     * carries data), the status is {@linkplain AuditStatus#merge merged}, and the event is
+     * appended. Of what {@link AuditEvent#derive} returns, only the derived properties are
+     * kept. Returns a new execution; this one is unchanged.
+     */
+    public PlanExecution apply(AuditEvent event) {
+<span class="nc" id="L132">        Objects.requireNonNull(event, &quot;event&quot;);</span>
+<span class="nc" id="L133">        AuditStatus incoming = event.status();</span>
+<span class="nc bnc" id="L134" title="All 4 branches missed.">        PlanExecution derived = incoming != null &amp;&amp; incoming.carriesData() ? event.derive(this) : this;</span>
+<span class="nc" id="L135">        List&lt;AuditEvent&gt; events = new ArrayList&lt;&gt;(auditEvents.size() + 1);</span>
+<span class="nc" id="L136">        events.addAll(auditEvents);</span>
+<span class="nc" id="L137">        events.add(event);</span>
+<span class="nc" id="L138">        return new PlanExecution(executionId, planInstr, scheduledAt,</span>
+<span class="nc" id="L139">                AuditStatus.merge(auditStatus, incoming),</span>
+<span class="nc" id="L140">                derived.balance(), derived.sweptInMax(), derived.sweptOutMax(), derived.sweptAmt(),</span>
+                events, version);
+    }
+
+    /** Applies the events in the given order. */
+    public PlanExecution applyAll(Iterable&lt;? extends AuditEvent&gt; events) {
+<span class="nc" id="L146">        PlanExecution out = this;</span>
+<span class="nc bnc" id="L147" title="All 2 branches missed.">        for (AuditEvent event : events) {</span>
+<span class="nc" id="L148">            out = event.applyTo(out);</span>
+<span class="nc" id="L149">        }</span>
+<span class="nc" id="L150">        return out;</span>
+    }
+
+    /**
+     * Recomputes status and derived properties from {@link #auditEvents()}, starting from a
+     * freshly scheduled execution. Equal to {@code this} unless the stored state was changed
+     * some other way, so it can check a row read from the database.
+     */
+    public PlanExecution replay() {
+<span class="nc" id="L159">        return new PlanExecution(executionId, planInstr, scheduledAt, AuditStatus.SCHEDULED,</span>
+<span class="nc" id="L160">                null, null, null, null, List.of(), version).applyAll(auditEvents);</span>
+    }
+
+    /**
+     * Whether an event of a type this build does not know is present. A worker should not run
+     * the next stage of such an execution: it would compute derived properties without that
+     * event. Leave it for a worker that knows it (for example let its visibility timeout expire).
+     */
+    @JsonIgnore
+    public boolean hasUnknownEvents() {
+<span class="nc" id="L170">        return auditEvents.stream().anyMatch(UnknownAuditEvent.class::isInstance);</span>
+    }
+
+    /** For {@link AuditEvent#derive}: a copy with {@code sweptInMax} and {@code sweptOutMax} replaced. */
+    public PlanExecution withPositions(BigDecimal sweptInMax, BigDecimal sweptOutMax) {
+<span class="nc" id="L175">        return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,</span>
+                balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
+    }
+
+    private static BigDecimal numeric18x2(String name, BigDecimal value) {
+<span class="nc bnc" id="L180" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L181">            return null;</span>
+        }
+<span class="nc" id="L183">        BigDecimal scaled = value.setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN);</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">        if (scaled.precision() &gt; AMOUNT_PRECISION) {</span>
+<span class="nc" id="L185">            throw new IllegalArgumentException(</span>
+                    name + &quot; does not fit numeric(&quot; + AMOUNT_PRECISION + &quot;,&quot; + AMOUNT_SCALE + &quot;): &quot; + value);
+        }
+<span class="nc" id="L188">        return scaled;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

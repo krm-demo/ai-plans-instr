@@ -1,0 +1,1 @@
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"org.krmdemo.plansinstr.dashboard"},{"l":"org.krmdemo.plansinstr.dashboard.board"},{"l":"org.krmdemo.plansinstr.dashboard.info"},{"l":"org.krmdemo.plansinstr.dashboard.mock"},{"l":"org.krmdemo.plansinstr.dashboard.model"},{"l":"org.krmdemo.plansinstr.dashboard.web"}];updateSearchResults();

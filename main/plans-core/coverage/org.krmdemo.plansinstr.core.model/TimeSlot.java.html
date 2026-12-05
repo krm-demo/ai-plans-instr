@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TimeSlot.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model</a> &gt; <span class="el_source">TimeSlot.java</span></div><h1>TimeSlot.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model;
+
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
+import java.util.Locale;
+
+/**
+ * One of the twelve two-hour slots of a day, in UTC: slot {@code #i} is {@code [2i:00, 2i+2:00)}, so {@code #0} is
+ * {@code [00:00, 02:00)} and {@code #11} is {@code [22:00, 24:00)}. The slots cover the days without gaps.
+ *
+ * &lt;p&gt;A slot is a required part of every {@link PlanFrequency} (except {@link PlanFrequency.EveryTimeSlot}, which
+ * runs in all of them). It is used only to generate {@link PlanExecution#scheduledAt()} when a plan is scheduled or
+ * rescheduled: the slot's begin on the chosen date plus a random offset inside the slot ({@link #at}). The random
+ * offset spreads the executions of many plans over the two hours, so there is no spike of executions at one moment
+ * (which the throttle would only slow down). The execution itself does not care about the slot; the slot of an
+ * execution is calculated from its {@code scheduledAt} ({@link #of(Instant)}), for display only. How plans are
+ * scheduled: &lt;a href=&quot;https://github.com/krm-demo/ai-plans-instr/blob/main/plans-core/docs/domain.md&quot;&gt;plans-core/docs/domain.md&lt;/a&gt;
+ * §5.
+ *
+ * &lt;p&gt;JSON: the index, a number ({@code &quot;timeSlot&quot;:5}). An instant is shown with its slot as
+ * {@code 2026-DEC-05 (Sat) #5} ({@link #label(Instant)}).
+ *
+ * @param index {@code 0..11}: the slot begins at {@code 2 × index} o'clock UTC
+ */
+public record TimeSlot(int index) {
+
+    /** The slots of one day. */
+    public static final int SLOTS_PER_DAY = 12;
+    /** The length of every slot (UTC has no daylight saving time). */
+<span class="fc" id="L38">    public static final Duration LENGTH = Duration.ofHours(24 / SLOTS_PER_DAY);</span>
+
+<span class="fc" id="L40">    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern(&quot;yyyy-MMM-dd&quot;, Locale.ENGLISH);</span>
+
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+<span class="fc" id="L43">    public TimeSlot {</span>
+<span class="fc bfc" id="L44" title="All 4 branches covered.">        if (index &lt; 0 || index &gt;= SLOTS_PER_DAY) {</span>
+<span class="fc" id="L45">            throw new IllegalArgumentException(&quot;index must be 0..&quot; + (SLOTS_PER_DAY - 1) + &quot;: &quot; + index);</span>
+        }
+<span class="fc" id="L47">    }</span>
+
+    /** Slot {@code #index}. */
+    public static TimeSlot of(int index) {
+<span class="fc" id="L51">        return new TimeSlot(index);</span>
+    }
+
+    /** The slot that holds {@code instant} (UTC). */
+    public static TimeSlot of(Instant instant) {
+<span class="fc" id="L56">        return new TimeSlot(utc(instant).getHour() / (int) LENGTH.toHours());</span>
+    }
+
+    /** {@code 2026-DEC-05 (Sat) #5}: the UTC date of {@code instant}, its day of week, and the index of its slot. */
+    public static String label(Instant instant) {
+<span class="fc" id="L61">        LocalDate date = utc(instant).toLocalDate();</span>
+<span class="fc" id="L62">        return DATE.format(date).toUpperCase(Locale.ENGLISH)</span>
+<span class="fc" id="L63">                + &quot; (&quot; + date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH) + &quot;) #&quot;</span>
+<span class="fc" id="L64">                + of(instant).index();</span>
+    }
+
+    /** How far into its slot {@code instant} is, in {@code [00:00, 120:00)}. */
+    public static Duration offsetOf(Instant instant) {
+<span class="fc" id="L69">        return Duration.between(of(instant).begin(utc(instant).toLocalDate()), instant);</span>
+    }
+
+    /** The index, as written in JSON. */
+    @JsonValue
+    @Override
+    public int index() {
+        return index;
+    }
+
+    /** The first instant of this slot on {@code date}. */
+    public Instant begin(LocalDate date) {
+<span class="fc" id="L81">        return date.atStartOfDay(ZoneOffset.UTC).plus(LENGTH.multipliedBy(index)).toInstant();</span>
+    }
+
+    /**
+     * The instant at {@code fraction} of this slot on {@code date}, to the millisecond: {@code 0} is its begin, values
+     * close to {@code 1} are close to its end. The scheduler passes a random fraction (uniform, or one drawn from
+     * another distribution and mapped into {@code [0, 1)}).
+     */
+    public Instant at(LocalDate date, double fraction) {
+<span class="pc bpc" id="L90" title="1 of 4 branches missed.">        if (!(fraction &gt;= 0 &amp;&amp; fraction &lt; 1)) {</span>
+<span class="fc" id="L91">            throw new IllegalArgumentException(&quot;fraction must be in [0, 1): &quot; + fraction);</span>
+        }
+<span class="fc" id="L93">        return begin(date).plusMillis((long) Math.floor(LENGTH.toMillis() * fraction));</span>
+    }
+
+    /** {@code #5}. */
+    @Override
+    public String toString() {
+<span class="fc" id="L99">        return &quot;#&quot; + index;</span>
+    }
+
+    private static ZonedDateTime utc(Instant instant) {
+<span class="fc" id="L103">        return instant.atZone(ZoneOffset.UTC);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

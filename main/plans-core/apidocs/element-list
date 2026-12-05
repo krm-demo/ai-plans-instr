@@ -1,0 +1,5 @@
+org.krmdemo.plansinstr.core.model
+org.krmdemo.plansinstr.core.model.enums
+org.krmdemo.plansinstr.core.model.events
+org.krmdemo.plansinstr.core.persistence
+org.krmdemo.plansinstr.core.persistence.jdbc

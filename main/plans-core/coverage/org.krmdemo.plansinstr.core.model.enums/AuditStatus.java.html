@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuditStatus.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model.enums</a> &gt; <span class="el_source">AuditStatus.java</span></div><h1>AuditStatus.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model.enums;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+
+import java.math.BigDecimal;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Every status a {@link PlanExecution} can be in. Each status is in exactly one of
+ * {@link #TRANSIENT_STATUSES}, {@link #SUCCESS_STATUSES} and {@link #FAILED_STATUSES} (checked when
+ * the class loads), so the merge rule asks {@code isFailed()} instead of listing constants.
+ *
+ * &lt;p&gt;The state machine (diagrams below; write-up in {@code plans-core/docs/audit-status/}):
+ * &lt;pre&gt;
+ * SCHEDULED ─► CHECK_ONE_PASSED ─┬─ balance &amp;lt; T ─► LOW_BALANCE  ─► CHECK_LOW_PASSED  ─► SWEPT_IN
+ *     │                          └─ balance ≥ T ─► HIGH_BALANCE ─► CHECK_HIGH_PASSED ─► SWEPT_OUT
+ *     ⏚ CHECK_ONE_FAILED / CHECK_ONE_TIMEOUT        ⏚ CHECK_LOW_* / CHECK_HIGH_* FAILED / TIMEOUT
+ * &lt;/pre&gt;
+ * The transitions are methods of the enum ({@link #balance}, {@link #checkPassed},
+ * {@link #swept}, {@link #failure}), so events do not repeat the diagram.
+ *
+ * &lt;p&gt;Statuses are stored by name: never rename a constant that may already be stored.
+ *
+ * &lt;p&gt;&lt;img src=&quot;doc-files/audit-status-horizontal.svg&quot; width=&quot;640&quot; alt=&quot;AuditStatus state chart diagram&quot;&gt;
+ *
+ * &lt;p&gt;In the diagrams every status links back to its javadoc and constant here. The diagrams are
+ * rendered from the Thymeleaf templates in {@code plans-core/src/main/statechart/} during the
+ * Maven build ({@code StateChartGenerator}), so they follow this file; commit the regenerated SVGs.
+ * On their own: {@code mvn -pl plans-core test-compile exec:java@state-charts}.
+ *
+ * @see &lt;a href=&quot;doc-files/audit-status-horizontal.svg&quot;&gt;State chart diagram (horizontal)&lt;/a&gt;
+ * @see &lt;a href=&quot;doc-files/audit-status-vertical.svg&quot;&gt;State chart diagram (vertical)&lt;/a&gt;
+ */
+<span class="fc" id="L37">public enum AuditStatus {</span>
+
+    /**
+     * Initial status of a new {@link PlanExecution}, set by {@link PlanExecution#schedule}.
+     * The poller claims it once {@link PlanExecution#scheduledAt()} is due.
+     * Initial verification runs next: {@link #CHECK_ONE_PASSED} or the {@link #CHECK_ONE_FAILED} pair.
+     */
+<span class="fc" id="L44">    SCHEDULED,</span>
+    /**
+     * Initial verification passed (a check: it fetches nothing).
+     * Next the DDA's balance is fetched ({@link PlanExecution#balance()}), and split by {@link #balance(java.math.BigDecimal)}.
+     * A failed fetch of the balance is still this checkpoint's failure: {@link #CHECK_ONE_FAILED} / {@link #CHECK_ONE_TIMEOUT}.
+     */
+<span class="fc" id="L50">    CHECK_ONE_PASSED,</span>
+    /**
+     * Initial verification failed: the execution is grounded here and never claimed again.
+     * Reached through {@link #failure(boolean) failure(false)}; see also {@link #CHECK_ONE_TIMEOUT}.
+     * It is in {@link #FAILED_STATUSES}, and as the first failure it sticks (see {@link #merge}).
+     */
+<span class="fc" id="L56">    CHECK_ONE_FAILED,</span>
+    /**
+     * Initial verification timed out: the execution is grounded here and never claimed again.
+     * Reached through {@link #failure(boolean) failure(true)}; see also {@link #CHECK_ONE_FAILED}.
+     * It is in {@link #FAILED_STATUSES}, and as the first failure it sticks (see {@link #merge}).
+     */
+<span class="fc" id="L62">    CHECK_ONE_TIMEOUT,</span>
+
+    /**
+     * The balance is below the threshold {@link org.krmdemo.plansinstr.core.model.ThresholdsInfo#thresholdMax() T}: the Swept-In branch.
+     * Chosen by {@link #balance(java.math.BigDecimal)} when balance − T is negative; the positions are fetched in it.
+     * Low-balance verification runs next; {@link #checkPassed()} leads to {@link #CHECK_LOW_PASSED}.
+     */
+<span class="fc" id="L69">    LOW_BALANCE,</span>
+    /**
+     * Low-balance verification passed; the execution is ready to sweep in.
+     * It may use {@link PlanExecution#sweptInMax()} (A), fetched with the positions.
+     * {@link #swept()} leads to {@link #SWEPT_IN}.
+     */
+<span class="fc" id="L75">    CHECK_LOW_PASSED,</span>
+    /**
+     * Low-balance verification failed: the execution is grounded here and never claimed again.
+     * Reached through {@link #failure(boolean) failure(false)}; see also {@link #CHECK_LOW_TIMEOUT}.
+     * It is in {@link #FAILED_STATUSES}, and as the first failure it sticks (see {@link #merge}).
+     */
+<span class="fc" id="L81">    CHECK_LOW_FAILED,</span>
+    /**
+     * Low-balance verification timed out: the execution is grounded here and never claimed again.
+     * Reached through {@link #failure(boolean) failure(true)}; see also {@link #CHECK_LOW_FAILED}.
+     * It is in {@link #FAILED_STATUSES}, and as the first failure it sticks (see {@link #merge}).
+     */
+<span class="fc" id="L87">    CHECK_LOW_TIMEOUT,</span>
+    /**
+     * Success: the funds were swept in. This ends the Swept-In branch.
+     * Reached from {@link #CHECK_LOW_PASSED} through {@link #swept()}.
+     * It is in {@link #SUCCESS_STATUSES} and {@link #FINAL_STATUSES}, so the next execution gets scheduled.
+     */
+<span class="fc" id="L93">    SWEPT_IN,</span>
+
+    /**
+     * The balance is at or above the threshold {@link org.krmdemo.plansinstr.core.model.ThresholdsInfo#thresholdMax() T}: the Swept-Out branch.
+     * Chosen by {@link #balance(java.math.BigDecimal)} when balance − T is zero or positive; the positions are fetched in it.
+     * High-balance verification runs next; {@link #checkPassed()} leads to {@link #CHECK_HIGH_PASSED}.
+     */
+<span class="fc" id="L100">    HIGH_BALANCE,</span>
+    /**
+     * High-balance verification passed; the execution is ready to sweep out.
+     * It may use {@link PlanExecution#sweptOutMax()} (L), fetched with the positions.
+     * {@link #swept()} leads to {@link #SWEPT_OUT}.
+     */
+<span class="fc" id="L106">    CHECK_HIGH_PASSED,</span>
+    /**
+     * High-balance verification failed: the execution is grounded here and never claimed again.
+     * Reached through {@link #failure(boolean) failure(false)}; see also {@link #CHECK_HIGH_TIMEOUT}.
+     * It is in {@link #FAILED_STATUSES}, and as the first failure it sticks (see {@link #merge}).
+     */
+<span class="fc" id="L112">    CHECK_HIGH_FAILED,</span>
+    /**
+     * High-balance verification timed out: the execution is grounded here and never claimed again.
+     * Reached through {@link #failure(boolean) failure(true)}; see also {@link #CHECK_HIGH_FAILED}.
+     * It is in {@link #FAILED_STATUSES}, and as the first failure it sticks (see {@link #merge}).
+     */
+<span class="fc" id="L118">    CHECK_HIGH_TIMEOUT,</span>
+    /**
+     * Success: the funds were swept out. This ends the Swept-Out branch.
+     * Reached from {@link #CHECK_HIGH_PASSED} through {@link #swept()}.
+     * It is in {@link #SUCCESS_STATUSES} and {@link #FINAL_STATUSES}, so the next execution gets scheduled.
+     */
+<span class="fc" id="L124">    SWEPT_OUT;</span>
+
+    /** Progress inside the saga: the execution goes on. Events with these statuses carry data. */
+<span class="fc" id="L127">    public static final Set&lt;AuditStatus&gt; TRANSIENT_STATUSES = Collections.unmodifiableSet(EnumSet.of(</span>
+            SCHEDULED, CHECK_ONE_PASSED,
+            LOW_BALANCE, CHECK_LOW_PASSED,
+            HIGH_BALANCE, CHECK_HIGH_PASSED));
+
+    /** The execution finished successfully. */
+<span class="fc" id="L133">    public static final Set&lt;AuditStatus&gt; SUCCESS_STATUSES = Collections.unmodifiableSet(EnumSet.of(</span>
+            SWEPT_IN, SWEPT_OUT));
+
+    /** The execution failed for good (&quot;grounded&quot; in the diagram); the first failure sticks. */
+<span class="fc" id="L137">    public static final Set&lt;AuditStatus&gt; FAILED_STATUSES = Collections.unmodifiableSet(EnumSet.of(</span>
+            CHECK_ONE_FAILED, CHECK_ONE_TIMEOUT,
+            CHECK_LOW_FAILED, CHECK_LOW_TIMEOUT,
+            CHECK_HIGH_FAILED, CHECK_HIGH_TIMEOUT));
+
+    /** Successes and failures: the execution will not be claimed again. */
+<span class="fc" id="L143">    public static final Set&lt;AuditStatus&gt; FINAL_STATUSES = Collections.unmodifiableSet(</span>
+<span class="fc" id="L144">            union(SUCCESS_STATUSES, FAILED_STATUSES));</span>
+
+    static {
+        // The three sets must split the values exactly: a new constant missing from every set
+        // (or put in two) fails here, when the class loads, not later in a merge.
+<span class="fc" id="L149">        EnumSet&lt;AuditStatus&gt; seen = EnumSet.noneOf(AuditStatus.class);</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">        for (Set&lt;AuditStatus&gt; group : List.of(TRANSIENT_STATUSES, SUCCESS_STATUSES, FAILED_STATUSES)) {</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">            for (AuditStatus status : group) {</span>
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">                if (!seen.add(status)) {</span>
+<span class="nc" id="L153">                    throw new IllegalStateException(status + &quot; is in more than one status set&quot;);</span>
+                }
+<span class="fc" id="L155">            }</span>
+<span class="fc" id="L156">        }</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        if (!seen.equals(EnumSet.allOf(AuditStatus.class))) {</span>
+<span class="nc" id="L158">            throw new IllegalStateException(&quot;in no status set: &quot; + EnumSet.complementOf(seen));</span>
+        }
+<span class="fc" id="L160">    }</span>
+
+    private static EnumSet&lt;AuditStatus&gt; union(Set&lt;AuditStatus&gt; a, Set&lt;AuditStatus&gt; b) {
+<span class="fc" id="L163">        EnumSet&lt;AuditStatus&gt; union = EnumSet.copyOf(a);</span>
+<span class="fc" id="L164">        union.addAll(b);</span>
+<span class="fc" id="L165">        return union;</span>
+    }
+
+    public boolean isTransient() {
+<span class="fc" id="L169">        return TRANSIENT_STATUSES.contains(this);</span>
+    }
+
+    public boolean isSuccess() {
+<span class="fc" id="L173">        return SUCCESS_STATUSES.contains(this);</span>
+    }
+
+    public boolean isFailed() {
+<span class="fc" id="L177">        return FAILED_STATUSES.contains(this);</span>
+    }
+
+    /** A success or a failure: the execution will not be claimed again. */
+    public boolean isFinal() {
+<span class="fc" id="L182">        return FINAL_STATUSES.contains(this);</span>
+    }
+
+    /** Whether an event with this status carries data that derived properties are computed from. */
+    public boolean carriesData() {
+<span class="fc bfc" id="L187" title="All 4 branches covered.">        return isTransient() || isSuccess();</span>
+    }
+
+    /**
+     * The balance split after {@link #CHECK_ONE_PASSED}: {@link #LOW_BALANCE} when the balance is
+     * below the threshold T, {@link #HIGH_BALANCE} otherwise (balance ≥ T).
+     *
+     * @param balanceMinusThreshold balance − T (see {@code BalanceAuditEvent})
+     * @throws IllegalStateException when it is {@code null} (the plan has no threshold)
+     */
+    public static AuditStatus balance(BigDecimal balanceMinusThreshold) {
+<span class="nc bnc" id="L198" title="All 2 branches missed.">        if (balanceMinusThreshold == null) {</span>
+<span class="nc" id="L199">            throw new IllegalStateException(&quot;no threshold: cannot tell a low balance from a high one&quot;);</span>
+        }
+<span class="nc bnc" id="L201" title="All 2 branches missed.">        return balanceMinusThreshold.signum() &lt; 0 ? LOW_BALANCE : HIGH_BALANCE;</span>
+    }
+
+    /** The branch check passed: {@code LOW_BALANCE → CHECK_LOW_PASSED}, {@code HIGH_BALANCE → CHECK_HIGH_PASSED}. */
+    public AuditStatus checkPassed() {
+<span class="nc bnc" id="L206" title="All 3 branches missed.">        return switch (this) {</span>
+<span class="nc" id="L207">            case LOW_BALANCE -&gt; CHECK_LOW_PASSED;</span>
+<span class="nc" id="L208">            case HIGH_BALANCE -&gt; CHECK_HIGH_PASSED;</span>
+<span class="nc" id="L209">            default -&gt; throw noTransition(&quot;checkPassed&quot;);</span>
+        };
+    }
+
+    /** The sweep: {@code CHECK_LOW_PASSED → SWEPT_IN}, {@code CHECK_HIGH_PASSED → SWEPT_OUT}. */
+    public AuditStatus swept() {
+<span class="nc bnc" id="L215" title="All 3 branches missed.">        return switch (this) {</span>
+<span class="nc" id="L216">            case CHECK_LOW_PASSED -&gt; SWEPT_IN;</span>
+<span class="nc" id="L217">            case CHECK_HIGH_PASSED -&gt; SWEPT_OUT;</span>
+<span class="nc" id="L218">            default -&gt; throw noTransition(&quot;swept&quot;);</span>
+        };
+    }
+
+    /**
+     * Where a failure in this status grounds out: the failure pair of the checkpoint this status
+     * belongs to ({@code *_TIMEOUT} when {@code timeout}). A failure status stays itself (the first
+     * failure sticks).
+     */
+    public AuditStatus failure(boolean timeout) {
+<span class="nc bnc" id="L228" title="All 5 branches missed.">        return switch (this) {</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">            case SCHEDULED, CHECK_ONE_PASSED -&gt; timeout ? CHECK_ONE_TIMEOUT : CHECK_ONE_FAILED;</span>
+<span class="nc bnc" id="L230" title="All 2 branches missed.">            case LOW_BALANCE, CHECK_LOW_PASSED -&gt; timeout ? CHECK_LOW_TIMEOUT : CHECK_LOW_FAILED;</span>
+<span class="nc bnc" id="L231" title="All 2 branches missed.">            case HIGH_BALANCE, CHECK_HIGH_PASSED -&gt; timeout ? CHECK_HIGH_TIMEOUT : CHECK_HIGH_FAILED;</span>
+            case CHECK_ONE_FAILED, CHECK_ONE_TIMEOUT, CHECK_LOW_FAILED, CHECK_LOW_TIMEOUT,
+<span class="nc" id="L233">                 CHECK_HIGH_FAILED, CHECK_HIGH_TIMEOUT -&gt; this;</span>
+<span class="nc" id="L234">            case SWEPT_IN, SWEPT_OUT -&gt; throw noTransition(&quot;failure&quot;);</span>
+        };
+    }
+
+    /**
+     * The derived status after an event: the incoming status overwrites the current one,
+     * except that the first failure sticks. A {@code null} incoming status (an event this
+     * build does not know) leaves the current status unchanged.
+     */
+    public static AuditStatus merge(AuditStatus current, AuditStatus incoming) {
+<span class="nc bnc" id="L244" title="All 2 branches missed.">        if (incoming == null) {</span>
+<span class="nc" id="L245">            return current;</span>
+        }
+<span class="nc bnc" id="L247" title="All 4 branches missed.">        if (current != null &amp;&amp; current.isFailed()) {</span>
+<span class="nc" id="L248">            return current;</span>
+        }
+<span class="nc" id="L250">        return incoming;</span>
+    }
+
+    private IllegalStateException noTransition(String transition) {
+<span class="nc" id="L254">        return new IllegalStateException(&quot;no '&quot; + transition + &quot;' transition from &quot; + this);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

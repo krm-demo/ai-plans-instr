@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExecutionView.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.model</a> &gt; <span class="el_source">ExecutionView.java</span></div><h1>ExecutionView.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.model;
+
+import org.krmdemo.plansinstr.core.model.PlanInstructions;
+import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Currency;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * The full current state of one {@code PlanExecution}, as the dashboard receives it: every SSE
+ * event carries one whole view, never a diff, so the last event received for an execution fixes
+ * what is shown (idempotent; a late or repeated event is harmless).
+ *
+ * &lt;p&gt;This is also the first draft of what the real pipeline will emit. Fields that
+ * {@code PlanExecution} does not have yet are invented by the mock for now: {@link #startedAt},
+ * {@link #finishedAt}, {@link #retries} and {@link #delays}; so are the three amounts the
+ * retrievers report ({@link Amounts}).
+ *
+ * @param executionId id of the execution ({@code PlanExecution.executionId})
+ * @param plan        what the dashboard shows of the plan instructions
+ * @param auditStatus current status of the saga
+ * @param scheduledAt when the execution is due
+ * @param startedAt   when a worker claimed it first; {@code null} while to be executed
+ * @param finishedAt  when it reached a final status; {@code null} until then
+ * @param retries     how many times a stage was tried again
+ * @param amounts     what the retrievers reported so far, and the amount swept
+ * @param delays      throttle and retry waits, in time order
+ */
+public record ExecutionView(
+        UUID executionId,
+        PlanRef plan,
+        AuditStatus auditStatus,
+        Instant scheduledAt,
+        Instant startedAt,
+        Instant finishedAt,
+        int retries,
+        Amounts amounts,
+        List&lt;Delay&gt; delays) {
+
+<span class="fc" id="L48">    public ExecutionView {</span>
+<span class="fc" id="L49">        Objects.requireNonNull(executionId, &quot;executionId&quot;);</span>
+<span class="fc" id="L50">        Objects.requireNonNull(plan, &quot;plan&quot;);</span>
+<span class="fc" id="L51">        Objects.requireNonNull(auditStatus, &quot;auditStatus&quot;);</span>
+<span class="fc" id="L52">        Objects.requireNonNull(scheduledAt, &quot;scheduledAt&quot;);</span>
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">        amounts = amounts == null ? Amounts.NONE : amounts;</span>
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">        delays = delays == null ? List.of() : List.copyOf(delays);</span>
+<span class="pc bpc" id="L55" title="1 of 2 branches missed.">        if (retries &lt; 0) {</span>
+<span class="nc" id="L56">            throw new IllegalArgumentException(&quot;retries &lt; 0&quot;);</span>
+        }
+<span class="fc bfc" id="L58" title="All 4 branches covered.">        if (amounts.totalSwept() != null &amp;&amp; !auditStatus.isSuccess()) {</span>
+<span class="fc" id="L59">            throw new IllegalArgumentException(&quot;totalSwept is only for a final money move, not &quot; + auditStatus);</span>
+        }
+<span class="pc bpc" id="L61" title="1 of 4 branches missed.">        if (auditStatus.isFinal() != (finishedAt != null)) {</span>
+<span class="nc" id="L62">            throw new IllegalArgumentException(&quot;finishedAt must be set exactly when the status is final: &quot; + auditStatus);</span>
+        }
+<span class="fc bfc" id="L64" title="All 4 branches covered.">        if (finishedAt != null &amp;&amp; startedAt == null) {</span>
+<span class="fc" id="L65">            throw new IllegalArgumentException(&quot;finished but never started&quot;);</span>
+        }
+<span class="fc" id="L67">    }</span>
+
+    /** A new execution, to be executed at {@code scheduledAt}. */
+    public static ExecutionView scheduled(UUID executionId, PlanRef plan, Instant scheduledAt) {
+<span class="fc" id="L71">        return new ExecutionView(executionId, plan, AuditStatus.SCHEDULED, scheduledAt,</span>
+<span class="fc" id="L72">                null, null, 0, Amounts.NONE, List.of());</span>
+    }
+
+    /** Executed, being executed or to be executed. */
+    @JsonProperty(&quot;phase&quot;)
+    public ExecutionPhase phase() {
+<span class="fc" id="L78">        return ExecutionPhase.of(auditStatus, startedAt);</span>
+    }
+
+    /** From start to finish (or to {@code now} while running); {@code null} before the start. */
+    public Duration durationAt(Instant now) {
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        if (startedAt == null) {</span>
+<span class="nc" id="L84">            return null;</span>
+        }
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        return Duration.between(startedAt, finishedAt != null ? finishedAt : now);</span>
+    }
+
+    /** Claimed by a worker at {@code at}. */
+    public ExecutionView started(Instant at) {
+<span class="fc" id="L91">        return new ExecutionView(executionId, plan, auditStatus, scheduledAt, at, finishedAt, retries, amounts, delays);</span>
+    }
+
+    /** A new status; {@code at} is the finish time when the status is final. */
+    public ExecutionView withStatus(AuditStatus status, Instant at) {
+<span class="fc" id="L96">        return new ExecutionView(executionId, plan, status, scheduledAt, startedAt,</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">                status.isFinal() ? at : null, retries, amounts, delays);</span>
+    }
+
+    /** New amounts (with the status they belong to, since {@code totalSwept} needs a success). */
+    public ExecutionView withAmounts(Amounts amounts) {
+<span class="fc" id="L102">        return new ExecutionView(executionId, plan, auditStatus, scheduledAt, startedAt, finishedAt, retries, amounts, delays);</span>
+    }
+
+    /** One more wait; a {@link Delay.Kind#RETRY} wait also counts one retry. */
+    public ExecutionView plusDelay(Delay delay) {
+<span class="fc" id="L107">        List&lt;Delay&gt; more = new ArrayList&lt;&gt;(delays);</span>
+<span class="fc" id="L108">        more.add(delay);</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        int moreRetries = delay.kind() == Delay.Kind.RETRY ? retries + 1 : retries;</span>
+<span class="fc" id="L110">        return new ExecutionView(executionId, plan, auditStatus, scheduledAt, startedAt, finishedAt, moreRetries, amounts, more);</span>
+    }
+
+    /**
+     * What the dashboard shows of the plan instructions.
+     *
+     * @param planId       id of the plan
+     * @param title        one line for the table and the time line
+     * @param currency     currency of every amount
+     * @param thresholdMin lower edge of the threshold band; may be {@code null}
+     * @param thresholdMax upper edge of the threshold band (T); may be {@code null}
+     */
+    public record PlanRef(UUID planId, String title, Currency currency,
+                          BigDecimal thresholdMin, BigDecimal thresholdMax) {
+
+<span class="fc" id="L125">        public PlanRef {</span>
+<span class="fc" id="L126">            Objects.requireNonNull(planId, &quot;planId&quot;);</span>
+<span class="fc" id="L127">            Objects.requireNonNull(title, &quot;title&quot;);</span>
+<span class="fc" id="L128">            Objects.requireNonNull(currency, &quot;currency&quot;);</span>
+<span class="fc" id="L129">        }</span>
+
+        /** The first line of a two-line label: the title up to the accounts (&quot;rebalancing · user-03&quot;). */
+        public String name() {
+<span class="fc" id="L133">            int i = title.indexOf(&quot; · DDA &quot;);</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">            return i &lt; 0 ? title : title.substring(0, i);</span>
+        }
+
+        /** The second line of a two-line label: the accounts (&quot;DDA …0003 → INV …0003&quot;); empty if the title has none. */
+        public String accounts() {
+<span class="fc" id="L139">            int i = title.indexOf(&quot; · DDA &quot;);</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">            return i &lt; 0 ? &quot;&quot; : title.substring(i + 3);</span>
+        }
+
+        /** From the plan instructions an execution embeds. */
+        public static PlanRef of(PlanInstructions plan) {
+<span class="fc" id="L145">            ThresholdsInfo t = plan.thresholdInfo();</span>
+<span class="fc" id="L146">            String title = plan.planType().name().toLowerCase().replace('_', ' ')</span>
+<span class="fc" id="L147">                    + &quot; · &quot; + plan.userId()</span>
+<span class="fc" id="L148">                    + &quot; · DDA &quot; + last4(plan.ddaAccInfo().ddaAccNum())</span>
+<span class="fc" id="L149">                    + &quot; → INV &quot; + last4(plan.invAccInfo().invAccNum());</span>
+<span class="fc" id="L150">            return new PlanRef(plan.planId(), title, plan.currency(),</span>
+<span class="pc bpc" id="L151" title="2 of 4 branches missed.">                    t == null ? null : t.thresholdMin(), t == null ? null : t.thresholdMax());</span>
+        }
+
+        private static String last4(String accNum) {
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">            return accNum.length() &lt;= 4 ? accNum : &quot;…&quot; + accNum.substring(accNum.length() - 4);</span>
+        }
+    }
+
+    /**
+     * The values the retrievers report, and the money moved. Any of them may be {@code null}
+     * (not known yet).
+     *
+     * @param currentBalance x, read by Check One
+     * @param sweptInMax     A, read by Check Two on a low balance
+     * @param sweptOutMax    L, read by Check Two on a high balance
+     * @param totalSwept     the amount moved; only for {@code SWEPT_IN} and {@code SWEPT_OUT}
+     */
+<span class="fc" id="L168">    public record Amounts(BigDecimal currentBalance, BigDecimal sweptInMax, BigDecimal sweptOutMax,</span>
+                          BigDecimal totalSwept) {
+
+        /** Nothing reported yet. */
+<span class="fc" id="L172">        public static final Amounts NONE = new Amounts(null, null, null, null);</span>
+    }
+
+    /**
+     * A wait inside the execution.
+     *
+     * @param kind why it waited
+     * @param from start of the wait
+     * @param to   end of the wait (known when the wait starts)
+     */
+    public record Delay(Kind kind, Instant from, Instant to) {
+
+<span class="fc" id="L184">        public Delay {</span>
+<span class="fc" id="L185">            Objects.requireNonNull(kind, &quot;kind&quot;);</span>
+<span class="fc" id="L186">            Objects.requireNonNull(from, &quot;from&quot;);</span>
+<span class="fc" id="L187">            Objects.requireNonNull(to, &quot;to&quot;);</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">            if (to.isBefore(from)) {</span>
+<span class="nc" id="L189">                throw new IllegalArgumentException(&quot;a delay ends before it starts&quot;);</span>
+            }
+<span class="fc" id="L191">        }</span>
+
+        /** Why an execution waits. */
+<span class="fc" id="L194">        public enum Kind {</span>
+            /** A rate limiter held the call back. */
+<span class="fc" id="L196">            THROTTLE,</span>
+            /** A call failed and is tried again after a back-off. */
+<span class="fc" id="L198">            RETRY</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

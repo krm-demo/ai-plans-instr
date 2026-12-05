@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ThresholdsInfo.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model</a> &gt; <span class="el_source">ThresholdsInfo.java</span></div><h1>ThresholdsInfo.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model;
+
+import lombok.Builder;
+import java.math.BigDecimal;
+
+/**
+ * Limits applied to the plan. All values are optional; when both bounds of a pair are
+ * present, the minimum must not exceed the maximum.
+ *
+ * @param thresholdMin lower bound of the threshold
+ * @param thresholdMax upper bound of the threshold
+ * @param nominalMin   lower bound of the nominal amount
+ * @param nominalMax   upper bound of the nominal amount
+ */
+@Builder(toBuilder = true)
+public record ThresholdsInfo(
+        BigDecimal thresholdMin,
+        BigDecimal thresholdMax,
+        BigDecimal nominalMin,
+        BigDecimal nominalMax) {
+
+<span class="nc" id="L22">    public ThresholdsInfo {</span>
+<span class="nc" id="L23">        requireOrdered(&quot;threshold&quot;, thresholdMin, thresholdMax);</span>
+<span class="nc" id="L24">        requireOrdered(&quot;nominal&quot;, nominalMin, nominalMax);</span>
+<span class="nc" id="L25">    }</span>
+
+    private static void requireOrdered(String name, BigDecimal min, BigDecimal max) {
+<span class="nc bnc" id="L28" title="All 6 branches missed.">        if (min != null &amp;&amp; max != null &amp;&amp; min.compareTo(max) &gt; 0) {</span>
+<span class="nc" id="L29">            throw new IllegalArgumentException(name + &quot;Min must not exceed &quot; + name + &quot;Max&quot;);</span>
+        }
+<span class="nc" id="L31">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

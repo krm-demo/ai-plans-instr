@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SweptAmountAuditEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model.events</a> &gt; <span class="el_source">SweptAmountAuditEvent.java</span></div><h1>SweptAmountAuditEvent.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model.events;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import org.krmdemo.plansinstr.core.model.enums.MoneyMoveStage;
+import lombok.Builder;
+import lombok.With;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonTypeName;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The end of the cash sweep: the swept amount, calculated (no exchange with an outside service), and the money-move
+ * status that tells which stages the execution is forwarded to ({@link MoneyMoveStage#after}):
+ * &lt;ul&gt;
+ *   &lt;li&gt;{@code CHECK_LOW_PASSED → SWEPT_IN}: {@code sweptAmt = min(T − balance, sweptInMax)};&lt;/li&gt;
+ *   &lt;li&gt;{@code CHECK_HIGH_PASSED → SWEPT_OUT}: {@code sweptAmt = balance − T}, at most {@code sweptOutMax}.&lt;/li&gt;
+ * &lt;/ul&gt;
+ * &lt;i&gt;T&lt;/i&gt; is the threshold the split used ({@code thresholdMax}), so this is Cash-Sweep-Math (plans-math) with one
+ * threshold and no nominals, until the split follows all four thresholds.
+ *
+ * &lt;p&gt;When nothing can come back ({@code sweptInMax} = 0: Swept In Zero) or the excess is more than the investment
+ * account can take (Swept Out Overflow), the event carries the branch's failure ({@code CHECK_LOW_FAILED} /
+ * {@code CHECK_HIGH_FAILED}) and no amount. Produced by {@code SweptAmountRetriever}.
+ *
+ * @param sweptAmt what the money move has to move; {@code null} on a failure
+ */
+@JsonTypeName(&quot;SWEPT_AMOUNT&quot;)
+@Builder(toBuilder = true)
+public record SweptAmountAuditEvent(@With Timeline timeline, AuditStatus status, BigDecimal sweptAmt, String error)
+        implements AuditEvent {
+
+<span class="nc" id="L38">    public SweptAmountAuditEvent {</span>
+<span class="nc" id="L39">        Objects.requireNonNull(timeline, &quot;timeline&quot;);</span>
+<span class="nc" id="L40">        Objects.requireNonNull(status, &quot;status&quot;);</span>
+<span class="nc bnc" id="L41" title="All 2 branches missed.">        if (status.carriesData()) {</span>
+<span class="nc" id="L42">            Objects.requireNonNull(sweptAmt, &quot;sweptAmt&quot;);</span>
+        }
+<span class="nc" id="L44">    }</span>
+
+    /**
+     * Calculates the swept amount of {@code input} (in {@code CHECK_LOW_PASSED} or {@code CHECK_HIGH_PASSED}) from its
+     * balance, its plan's threshold and its positions.
+     *
+     * @throws IllegalStateException in any other status
+     */
+    public static SweptAmountAuditEvent calculated(Instant at, PlanExecution input) {
+<span class="nc" id="L53">        AuditStatus from = input.auditStatus();</span>
+<span class="nc" id="L54">        AuditStatus swept = from.swept();</span>
+<span class="nc" id="L55">        ThresholdsInfo thresholds = input.planInstr().thresholdInfo();</span>
+<span class="nc bnc" id="L56" title="All 2 branches missed.">        BigDecimal threshold = thresholds == null ? null : thresholds.thresholdMax();</span>
+<span class="nc" id="L57">        BigDecimal balance = input.balance();</span>
+<span class="nc bnc" id="L58" title="All 4 branches missed.">        if (threshold == null || balance == null) {</span>
+<span class="nc" id="L59">            return failed(at, from, &quot;no balance or no threshold&quot;);</span>
+        }
+<span class="nc bnc" id="L61" title="All 2 branches missed.">        if (swept == AuditStatus.SWEPT_IN) {</span>
+<span class="nc" id="L62">            BigDecimal sweptInMax = input.sweptInMax();</span>
+<span class="nc bnc" id="L63" title="All 4 branches missed.">            if (sweptInMax == null || sweptInMax.signum() &lt;= 0) {</span>
+<span class="nc" id="L64">                return failed(at, from, &quot;Swept In Zero: nothing can come back (sweptInMax &quot; + sweptInMax + &quot;)&quot;);</span>
+            }
+<span class="nc" id="L66">            return new SweptAmountAuditEvent(Timeline.at(at), swept, threshold.subtract(balance).min(sweptInMax), null);</span>
+        }
+<span class="nc" id="L68">        BigDecimal excess = balance.subtract(threshold);</span>
+<span class="nc" id="L69">        BigDecimal sweptOutMax = input.sweptOutMax();</span>
+<span class="nc bnc" id="L70" title="All 4 branches missed.">        if (sweptOutMax == null || excess.compareTo(sweptOutMax) &gt; 0) {</span>
+<span class="nc" id="L71">            return failed(at, from, &quot;Swept Out Overflow: &quot; + excess + &quot; is more than sweptOutMax &quot; + sweptOutMax);</span>
+        }
+<span class="nc" id="L73">        return new SweptAmountAuditEvent(Timeline.at(at), swept, excess, null);</span>
+    }
+
+    /** The failure of the branch {@code from} belongs to. */
+    public static SweptAmountAuditEvent failed(Instant at, AuditStatus from, Throwable cause) {
+<span class="nc" id="L78">        return new SweptAmountAuditEvent(Timeline.at(at), from.failure(Failures.isTimeout(cause)), null,</span>
+<span class="nc" id="L79">                String.valueOf(cause));</span>
+    }
+
+    private static SweptAmountAuditEvent failed(Instant at, AuditStatus from, String error) {
+<span class="nc" id="L83">        return new SweptAmountAuditEvent(Timeline.at(at), from.failure(false), null, error);</span>
+    }
+
+    /** The stages the execution goes on to; empty on a failure. Calculated. */
+    @JsonIgnore
+    public List&lt;MoneyMoveStage&gt; forwardedTo() {
+<span class="nc" id="L89">        return MoneyMoveStage.after(status);</span>
+    }
+
+    @Override
+    public PlanExecution derive(PlanExecution input) {
+<span class="nc" id="L94">        return input.withSweptAmt(sweptAmt);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

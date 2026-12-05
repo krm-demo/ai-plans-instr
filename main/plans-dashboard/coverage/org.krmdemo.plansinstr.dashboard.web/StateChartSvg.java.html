@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StateChartSvg.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.web</a> &gt; <span class="el_source">StateChartSvg.java</span></div><h1>StateChartSvg.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.web;
+
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.context.Context;
+import org.thymeleaf.templatemode.TemplateMode;
+import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The AuditStatus state chart of {@code plans-core}, with a live count on every status.
+ *
+ * &lt;p&gt;It renders the very template {@code plans-core} draws its javadoc diagram from
+ * ({@code src/main/statechart/audit-status-horizontal.svg}, packaged in the {@code plans-core}
+ * jar), so there is one drawing only. Every status in it is marked {@code data-status=&quot;X&quot;}; this
+ * class finds each one's box and adds a count badge {@code &lt;g data-count=&quot;X&quot;&gt;} at its corner, which
+ * the page's {@code summary} events fill. Statuses link to their javadoc.
+ *
+ * &lt;p&gt;Rendered once; {@link #svg()} is the inline SVG markup for the page.
+ */
+public final class StateChartSvg {
+
+    /** The template in the {@code plans-core} jar. */
+    public static final String TEMPLATE = &quot;org/krmdemo/plansinstr/core/statechart/audit-status-horizontal.svg&quot;;
+    /** The javadoc of AuditStatus on the project's pages. */
+    public static final String JAVADOC = &quot;https://krm-demo.github.io/ai-plans-instr/main/plans-core/apidocs/&quot;
+            + &quot;org/krmdemo/plansinstr/core/model/enums/AuditStatus.html&quot;;
+
+<span class="fc" id="L47">    private static final Pattern TRANSLATE = Pattern.compile(&quot;translate\\(\\s*([-\\d.]+)[\\s,]+([-\\d.]+)\\s*\\)&quot;);</span>
+
+    /** Where a status is drawn. */
+<span class="fc" id="L50">    record Box(double x, double y, double width, double height) {</span>
+    }
+
+    private final String svg;
+    private final Map&lt;String, Box&gt; boxes;
+
+    public StateChartSvg() {
+<span class="fc" id="L57">        this(render());</span>
+<span class="fc" id="L58">    }</span>
+
+<span class="fc" id="L60">    StateChartSvg(String rendered) {</span>
+<span class="fc" id="L61">        Document doc = parse(rendered);</span>
+<span class="fc" id="L62">        Element root = doc.getDocumentElement();</span>
+<span class="fc" id="L63">        root.removeAttribute(&quot;width&quot;);</span>
+<span class="fc" id="L64">        root.removeAttribute(&quot;height&quot;);</span>
+<span class="fc" id="L65">        root.removeAttribute(&quot;xmlns:th&quot;);</span>
+<span class="fc" id="L66">        root.setAttribute(&quot;class&quot;, &quot;state-chart&quot;);</span>
+<span class="fc" id="L67">        root.setAttribute(&quot;role&quot;, &quot;img&quot;);</span>
+
+<span class="fc" id="L69">        this.boxes = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L70">        List&lt;Element&gt; marked = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L71">        NodeList all = root.getElementsByTagName(&quot;*&quot;);</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        for (int i = 0; i &lt; all.getLength(); i++) {</span>
+<span class="fc" id="L73">            Element e = (Element) all.item(i);</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">            if (&quot;_top&quot;.equals(e.getAttribute(&quot;target&quot;))) {</span>
+<span class="fc" id="L75">                e.setAttribute(&quot;target&quot;, &quot;_blank&quot;);   // a link opens next to the dashboard, not over it</span>
+            }
+<span class="fc bfc" id="L77" title="All 2 branches covered.">            if (e.hasAttribute(&quot;data-status&quot;)) {</span>
+<span class="fc" id="L78">                marked.add(e);</span>
+            }
+        }
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        for (Element e : marked) {</span>
+<span class="fc" id="L82">            String status = e.getAttribute(&quot;data-status&quot;);</span>
+<span class="fc" id="L83">            Box box = boxOf(e);</span>
+<span class="fc" id="L84">            boxes.put(status, box);</span>
+<span class="fc" id="L85">            root.appendChild(badge(doc, status, box, isHalf(e)));</span>
+<span class="fc" id="L86">        }</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        for (AuditStatus status : AuditStatus.values()) {</span>
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">            if (!boxes.containsKey(status.name())) {</span>
+<span class="nc" id="L89">                throw new IllegalStateException(&quot;the state chart does not draw &quot; + status);</span>
+            }
+        }
+<span class="fc" id="L92">        this.svg = serialize(doc);</span>
+<span class="fc" id="L93">    }</span>
+
+    /** The inline SVG markup. */
+    public String svg() {
+<span class="fc" id="L97">        return svg;</span>
+    }
+
+    /** Where each status is drawn, by status name. */
+    Map&lt;String, Box&gt; boxes() {
+<span class="fc" id="L102">        return boxes;</span>
+    }
+
+    private static String render() {
+<span class="fc" id="L106">        ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();</span>
+<span class="fc" id="L107">        resolver.setTemplateMode(TemplateMode.XML);</span>
+<span class="fc" id="L108">        resolver.setCharacterEncoding(&quot;UTF-8&quot;);</span>
+        // Spring's engine: SpEL expressions (the plain TemplateEngine needs OGNL, which the starter leaves out)
+<span class="fc" id="L110">        SpringTemplateEngine engine = new SpringTemplateEngine();</span>
+<span class="fc" id="L111">        engine.setTemplateResolver(resolver);</span>
+
+<span class="fc" id="L113">        Map&lt;String, String&gt; hrefs = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L114">        Map&lt;String, String&gt; titles = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        for (AuditStatus s : AuditStatus.values()) {</span>
+<span class="fc" id="L116">            hrefs.put(s.name(), JAVADOC + &quot;#&quot; + s.name());</span>
+<span class="fc" id="L117">            titles.put(s.name(), &quot;AuditStatus.&quot; + s.name() + &quot; (javadoc)&quot;);</span>
+        }
+<span class="fc" id="L119">        Context context = new Context();</span>
+<span class="fc" id="L120">        context.setVariable(&quot;hrefs&quot;, hrefs);</span>
+<span class="fc" id="L121">        context.setVariable(&quot;titles&quot;, titles);</span>
+<span class="fc" id="L122">        context.setVariable(&quot;enumHref&quot;, JAVADOC);</span>
+<span class="fc" id="L123">        context.setVariable(&quot;enumTitle&quot;, &quot;enum AuditStatus (javadoc)&quot;);</span>
+<span class="fc" id="L124">        return engine.process(TEMPLATE, context);</span>
+    }
+
+    private static boolean isHalf(Element marked) {
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        return firstWithClass(marked, &quot;rect&quot;, &quot;half&quot;) != null;</span>
+    }
+
+    /** The box of a status: {@code &lt;g transform=&quot;translate(x, y)&quot;&gt;&lt;rect class=&quot;box&quot; …&gt;} or {@code &lt;rect class=&quot;half&quot; x y …&gt;}. */
+    static Box boxOf(Element marked) {
+<span class="fc" id="L133">        Element half = firstWithClass(marked, &quot;rect&quot;, &quot;half&quot;);</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        if (half != null) {</span>
+<span class="fc" id="L135">            return new Box(num(half, &quot;x&quot;), num(half, &quot;y&quot;), num(half, &quot;width&quot;), num(half, &quot;height&quot;));</span>
+        }
+<span class="fc" id="L137">        Element rect = firstWithClass(marked, &quot;rect&quot;, &quot;box&quot;);</span>
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        if (rect == null) {</span>
+<span class="nc" id="L139">            throw new IllegalStateException(&quot;no box for &quot; + marked.getAttribute(&quot;data-status&quot;));</span>
+        }
+<span class="fc" id="L141">        double dx = 0;</span>
+<span class="fc" id="L142">        double dy = 0;</span>
+<span class="pc bpc" id="L143" title="1 of 4 branches missed.">        for (org.w3c.dom.Node n = rect.getParentNode(); n != null &amp;&amp; n != marked; n = n.getParentNode()) {</span>
+<span class="pc bpc" id="L144" title="1 of 2 branches missed.">            if (!(n instanceof Element g)) {</span>
+                continue;
+            }
+<span class="fc" id="L147">            Matcher m = TRANSLATE.matcher(g.getAttribute(&quot;transform&quot;));</span>
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">            if (m.find()) {</span>
+<span class="fc" id="L149">                dx += Double.parseDouble(m.group(1));</span>
+<span class="fc" id="L150">                dy += Double.parseDouble(m.group(2));</span>
+            }
+        }
+<span class="fc" id="L153">        return new Box(dx + num(rect, &quot;x&quot;), dy + num(rect, &quot;y&quot;), num(rect, &quot;width&quot;), num(rect, &quot;height&quot;));</span>
+    }
+
+    private static Element badge(Document doc, String status, Box box, boolean half) {
+        // a box: centred on its top right corner, so it covers no letter of the status; one half of a failure pair:
+        // right of the pair, on its middle
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        double cx = half ? box.x() + box.width() + 18 : box.x() + box.width() + 2;</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        double cy = half ? box.y() + box.height() / 2 : box.y() - 2;</span>
+<span class="fc" id="L161">        Element g = doc.createElement(&quot;g&quot;);</span>
+<span class="fc" id="L162">        g.setAttribute(&quot;class&quot;, &quot;sc-count&quot;);</span>
+<span class="fc" id="L163">        g.setAttribute(&quot;data-count&quot;, status);</span>
+<span class="fc" id="L164">        g.setAttribute(&quot;data-zero&quot;, &quot;&quot;);</span>
+<span class="fc" id="L165">        g.setAttribute(&quot;transform&quot;, &quot;translate(%s, %s)&quot;.formatted(fmt(cx), fmt(cy)));</span>
+<span class="fc" id="L166">        Element circle = doc.createElement(&quot;circle&quot;);</span>
+<span class="fc" id="L167">        circle.setAttribute(&quot;r&quot;, &quot;12&quot;);</span>
+<span class="fc" id="L168">        g.appendChild(circle);</span>
+<span class="fc" id="L169">        Element text = doc.createElement(&quot;text&quot;);</span>
+<span class="fc" id="L170">        text.setAttribute(&quot;y&quot;, &quot;4&quot;);</span>
+<span class="fc" id="L171">        text.setAttribute(&quot;text-anchor&quot;, &quot;middle&quot;);</span>
+<span class="fc" id="L172">        text.setTextContent(&quot;0&quot;);</span>
+<span class="fc" id="L173">        g.appendChild(text);</span>
+<span class="fc" id="L174">        return g;</span>
+    }
+
+    private static Element firstWithClass(Element parent, String tag, String cls) {
+<span class="fc" id="L178">        NodeList list = parent.getElementsByTagName(tag);</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        for (int i = 0; i &lt; list.getLength(); i++) {</span>
+<span class="fc" id="L180">            Element e = (Element) list.item(i);</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">            if (List.of(e.getAttribute(&quot;class&quot;).split(&quot;\\s+&quot;)).contains(cls)) {</span>
+<span class="fc" id="L182">                return e;</span>
+            }
+        }
+<span class="fc" id="L185">        return null;</span>
+    }
+
+    private static double num(Element e, String attr) {
+<span class="fc" id="L189">        String v = e.getAttribute(attr);</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        return v.isEmpty() ? 0 : Double.parseDouble(v);</span>
+    }
+
+    private static String fmt(double v) {
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        return v == Math.rint(v) ? Long.toString((long) v) : Double.toString(v);</span>
+    }
+
+    private static Document parse(String xml) {
+        try {
+<span class="fc" id="L199">            DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();</span>
+<span class="fc" id="L200">            f.setNamespaceAware(false);</span>
+<span class="fc" id="L201">            f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);</span>
+<span class="fc" id="L202">            f.setFeature(&quot;http://apache.org/xml/features/disallow-doctype-decl&quot;, true);</span>
+<span class="fc" id="L203">            return f.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));</span>
+<span class="nc" id="L204">        } catch (Exception e) {</span>
+<span class="nc" id="L205">            throw new IllegalStateException(&quot;cannot parse the state chart&quot;, e);</span>
+        }
+    }
+
+    private static String serialize(Document doc) {
+        try {
+<span class="fc" id="L211">            var transformer = TransformerFactory.newInstance().newTransformer();</span>
+<span class="fc" id="L212">            transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, &quot;yes&quot;);</span>
+<span class="fc" id="L213">            transformer.setOutputProperty(OutputKeys.METHOD, &quot;xml&quot;);</span>
+<span class="fc" id="L214">            StringWriter out = new StringWriter();</span>
+<span class="fc" id="L215">            transformer.transform(new DOMSource(doc.getDocumentElement()), new StreamResult(out));</span>
+<span class="fc" id="L216">            return out.toString();</span>
+<span class="nc" id="L217">        } catch (Exception e) {</span>
+<span class="nc" id="L218">            throw new IllegalStateException(&quot;cannot write the state chart&quot;, e);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

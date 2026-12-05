@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PageInfo.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.info</a> &gt; <span class="el_source">PageInfo.java</span></div><h1>PageInfo.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.info;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * What every page of the sse-app says about itself in its footer: the {@link BuildInfo} and the
+ * {@link RuntimeInfo}, formatted. Templates reach it as the bean {@code @pageInfo}, so a fragment needs no model
+ * attributes and works on every page, the error page included.
+ *
+ * &lt;p&gt;The texts that age ({@link #liveTexts}: the uptime, &quot;built 5 min ago&quot;) go out with every {@code clock} event,
+ * so the footer stays current without any script of its own.
+ */
+public final class PageInfo {
+
+<span class="fc" id="L21">    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern(&quot;EEE d MMM yyyy, HH:mm z&quot;, Locale.US);</span>
+<span class="fc" id="L22">    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern(&quot;HH:mm:ss&quot;, Locale.US);</span>
+<span class="fc" id="L23">    private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern(&quot;EEE d MMM, HH:mm&quot;, Locale.US);</span>
+
+    private final BuildInfo build;
+    private final RuntimeInfo runtime;
+    private final ZoneId zone;
+
+<span class="fc" id="L29">    public PageInfo(BuildInfo build, RuntimeInfo runtime, ZoneId zone) {</span>
+<span class="fc" id="L30">        this.build = build;</span>
+<span class="fc" id="L31">        this.runtime = runtime;</span>
+<span class="fc" id="L32">        this.zone = zone;</span>
+<span class="fc" id="L33">    }</span>
+
+    public BuildInfo getBuild() {
+<span class="fc" id="L36">        return build;</span>
+    }
+
+    public RuntimeInfo getRuntime() {
+<span class="fc" id="L40">        return runtime;</span>
+    }
+
+    /** &quot;Fri 4 Dec 2026, 11:40 EST&quot;; empty for {@code null}. */
+    public String when(Instant at) {
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">        return at == null ? &quot;&quot; : WHEN.format(at.atZone(zone));</span>
+    }
+
+    /** &quot;Fri 4 Dec, 11:40&quot;; empty for {@code null}. */
+    public String whenShort(Instant at) {
+<span class="pc bpc" id="L50" title="1 of 2 branches missed.">        return at == null ? &quot;&quot; : SHORT.format(at.atZone(zone));</span>
+    }
+
+    /** &quot;18:47:03&quot;; empty for {@code null}. */
+    public String time(Instant at) {
+<span class="pc bpc" id="L55" title="1 of 2 branches missed.">        return at == null ? &quot;&quot; : TIME.format(at.atZone(zone));</span>
+    }
+
+    /** &quot;branch main&quot; or &quot;tag v1.2.0&quot;. */
+    public String source() {
+<span class="fc" id="L60">        return build.refType() + &quot; &quot; + build.ref();</span>
+    }
+
+    /** The texts that change as time goes by, for the {@code clock} events. */
+    public Map&lt;String, String&gt; liveTexts(Instant now) {
+<span class="fc" id="L65">        Map&lt;String, String&gt; t = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L66">        t.put(&quot;uptime&quot;, duration(runtime.uptime(now)));</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">        t.put(&quot;builtAgo&quot;, build.builtAt() == null ? &quot;&quot; : ago(Duration.between(build.builtAt(), now)));</span>
+<span class="fc" id="L68">        t.put(&quot;buildId&quot;, build.id());</span>
+<span class="fc" id="L69">        return t;</span>
+    }
+
+    /** The uptime now: &quot;3m 12s&quot;. */
+    public String uptimeNow() {
+<span class="fc" id="L74">        return liveTexts(Instant.now()).get(&quot;uptime&quot;);</span>
+    }
+
+    /** How long ago it was built, now: &quot;5 min ago&quot;. */
+    public String builtAgoNow() {
+<span class="fc" id="L79">        return liveTexts(Instant.now()).get(&quot;builtAgo&quot;);</span>
+    }
+
+    /** &quot;45s&quot;, &quot;3m 12s&quot;, &quot;2h 05m&quot;, &quot;3d 4h&quot;. */
+    public static String duration(Duration d) {
+<span class="fc" id="L84">        long s = Math.max(0, d.toSeconds());</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        if (s &lt; 60) {</span>
+<span class="fc" id="L86">            return s + &quot;s&quot;;</span>
+        }
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        if (s &lt; 3600) {</span>
+<span class="fc" id="L89">            return &quot;%dm %02ds&quot;.formatted(s / 60, s % 60);</span>
+        }
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        if (s &lt; 86400) {</span>
+<span class="fc" id="L92">            return &quot;%dh %02dm&quot;.formatted(s / 3600, s % 3600 / 60);</span>
+        }
+<span class="fc" id="L94">        return &quot;%dd %dh&quot;.formatted(s / 86400, s % 86400 / 3600);</span>
+    }
+
+    /** &quot;just now&quot;, &quot;4 min ago&quot;, &quot;2 h 5 min ago&quot;, &quot;3 days ago&quot;. */
+    public static String ago(Duration d) {
+<span class="fc" id="L99">        long m = Math.max(0, d.toMinutes());</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        if (m &lt; 1) {</span>
+<span class="fc" id="L101">            return &quot;just now&quot;;</span>
+        }
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        if (m &lt; 60) {</span>
+<span class="fc" id="L104">            return m + &quot; min ago&quot;;</span>
+        }
+<span class="fc bfc" id="L106" title="All 2 branches covered.">        if (m &lt; 24 * 60) {</span>
+<span class="fc" id="L107">            return (m / 60) + &quot; h &quot; + (m % 60) + &quot; min ago&quot;;</span>
+        }
+<span class="fc" id="L109">        long days = m / (24 * 60);</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">        return days + (days == 1 ? &quot; day ago&quot; : &quot; days ago&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

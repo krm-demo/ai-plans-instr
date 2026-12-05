@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MockSimulation.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.mock</a> &gt; <span class="el_source">MockSimulation.java</span></div><h1>MockSimulation.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.mock;
+
+import org.krmdemo.plansinstr.core.model.DdaAccInfo;
+import org.krmdemo.plansinstr.core.model.InvAccInfo;
+import org.krmdemo.plansinstr.core.model.PlanFrequency;
+import org.krmdemo.plansinstr.core.model.PlanInstructions;
+import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
+import org.krmdemo.plansinstr.core.model.enums.PlanType;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionView;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionView.Amounts;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionView.Delay;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionView.PlanRef;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Currency;
+import java.util.List;
+import java.util.PriorityQueue;
+import java.util.Random;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * The hollow mock: plays plausible executions of a few plans on a simulated clock. It has no
+ * reactive pipeline, no database and no retrievers; it only scripts what they would report.
+ *
+ * &lt;p&gt;Deterministic: the same seed and the same calls give the same executions. When an execution
+ * is scheduled, its whole script is written at once as timed frames (each frame is the full state
+ * at that moment); {@link #advanceTo} plays every frame that is due. When an execution ends, the
+ * next one of its plan is scheduled, as {@code SweepSagaPipeline} does in the same transaction.
+ *
+ * &lt;p&gt;The statuses follow {@link AuditStatus}'s own transitions ({@code balance}, {@code checkPassed},
+ * {@code swept}, {@code failure}). The balance split uses {@code thresholdMax} alone, as
+ * {@code plans-exec} does today. Not thread-safe: one caller drives it.
+ */
+public final class MockSimulation {
+
+    /** Chance that a call fails and is retried. */
+    static final double TRANSIENT_FAILURE = 0.25;
+    /** Chance that a call fails for good, without retries. */
+    static final double HARD_FAILURE = 0.03;
+    /** Chance that a stage waits for the rate limiter first. */
+    static final double THROTTLE = 0.3;
+    /** Attempts per stage (the first one and the retries). */
+    static final int ATTEMPTS = 3;
+
+<span class="fc" id="L53">    private record Frame(Instant at, long order, ExecutionView view) {</span>
+    }
+
+    private final Random random;
+    private final Duration period;
+<span class="fc" id="L58">    private final List&lt;PlanRef&gt; plans = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L59">    private final PriorityQueue&lt;Frame&gt; frames =</span>
+<span class="fc" id="L60">            new PriorityQueue&lt;&gt;(Comparator.comparing(Frame::at).thenComparingLong(Frame::order));</span>
+    private final Consumer&lt;ExecutionView&gt; sink;
+    private long order;
+    private Instant now;
+
+    /**
+     * @param seed   random seed
+     * @param plans  how many plans
+     * @param origin simulated time at the start; the first executions are spread over one period after it
+     * @param period how often each plan is executed
+     * @param sink   receives every state, in time order
+     */
+<span class="fc" id="L72">    public MockSimulation(long seed, int plans, Instant origin, Duration period, Consumer&lt;ExecutionView&gt; sink) {</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">        if (plans &lt; 1) {</span>
+<span class="nc" id="L74">            throw new IllegalArgumentException(&quot;plans &lt; 1&quot;);</span>
+        }
+<span class="fc" id="L76">        this.random = new Random(seed);</span>
+<span class="fc" id="L77">        this.period = period;</span>
+<span class="fc" id="L78">        this.sink = sink;</span>
+<span class="fc" id="L79">        this.now = origin;</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (int i = 0; i &lt; plans; i++) {</span>
+<span class="fc" id="L81">            this.plans.add(PlanRef.of(plan(i)));</span>
+        }
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        for (int i = 0; i &lt; plans; i++) {</span>
+<span class="fc" id="L84">            Instant due = origin.plus(period.multipliedBy(i + 1).dividedBy(plans));</span>
+<span class="fc" id="L85">            schedule(this.plans.get(i), origin, due);</span>
+        }
+<span class="fc" id="L87">    }</span>
+
+    /** The plans it runs. */
+    public List&lt;PlanRef&gt; plans() {
+<span class="fc" id="L91">        return List.copyOf(plans);</span>
+    }
+
+    /** The simulated time. */
+    public Instant now() {
+<span class="fc" id="L96">        return now;</span>
+    }
+
+    /** Plays every frame due at or before {@code until}; returns how many. */
+    public int advanceTo(Instant until) {
+<span class="fc" id="L101">        int played = 0;</span>
+<span class="pc bpc" id="L102" title="1 of 4 branches missed.">        while (!frames.isEmpty() &amp;&amp; !frames.peek().at().isAfter(until)) {</span>
+<span class="fc" id="L103">            Frame frame = frames.poll();</span>
+<span class="fc" id="L104">            now = frame.at();</span>
+<span class="fc" id="L105">            sink.accept(frame.view());</span>
+<span class="fc" id="L106">            played++;</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">            if (frame.view().auditStatus().isFinal()) {</span>
+<span class="fc" id="L108">                ExecutionView done = frame.view();</span>
+<span class="fc" id="L109">                Instant next = done.scheduledAt().plus(period);</span>
+<span class="fc" id="L110">                Instant earliest = done.finishedAt().plusSeconds(5);</span>
+<span class="pc bpc" id="L111" title="1 of 2 branches missed.">                schedule(done.plan(), done.finishedAt(), next.isBefore(earliest) ? earliest : next);</span>
+            }
+<span class="fc" id="L113">        }</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        if (until.isAfter(now)) {</span>
+<span class="fc" id="L115">            now = until;</span>
+        }
+<span class="fc" id="L117">        return played;</span>
+    }
+
+    // ---- the script of one execution ----
+
+    private void schedule(PlanRef plan, Instant createdAt, Instant due) {
+<span class="fc" id="L123">        ExecutionView v = ExecutionView.scheduled(new UUID(random.nextLong(), random.nextLong()), plan, due);</span>
+<span class="fc" id="L124">        frame(createdAt, v);</span>
+<span class="fc" id="L125">        Instant t = due.plusMillis(between(500, 8_000));</span>
+<span class="fc" id="L126">        v = v.started(t);</span>
+<span class="fc" id="L127">        frame(t, v);</span>
+
+        // Check One reads the balance x
+<span class="fc" id="L130">        Step one = stage(v, t);</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        if (one.failed()) {</span>
+<span class="fc" id="L132">            return;</span>
+        }
+<span class="fc" id="L134">        v = one.view();</span>
+<span class="fc" id="L135">        t = one.at();</span>
+<span class="fc" id="L136">        BigDecimal threshold = plan.thresholdMax();</span>
+<span class="fc" id="L137">        BigDecimal x = amount(threshold.doubleValue() * (1 + 0.3 * random.nextGaussian()));</span>
+<span class="fc" id="L138">        v = v.withStatus(AuditStatus.CHECK_ONE_PASSED, t).withAmounts(new Amounts(x, null, null, null));</span>
+<span class="fc" id="L139">        frame(t, v);</span>
+
+        // the balance split
+<span class="fc" id="L142">        t = t.plusMillis(between(200, 1_500));</span>
+<span class="fc" id="L143">        AuditStatus branch = AuditStatus.balance(x.subtract(threshold));</span>
+<span class="fc" id="L144">        v = v.withStatus(branch, t);</span>
+<span class="fc" id="L145">        frame(t, v);</span>
+
+        // Check Two reads A (low) or L (high)
+<span class="fc" id="L148">        Step two = stage(v, t);</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        if (two.failed()) {</span>
+<span class="fc" id="L150">            return;</span>
+        }
+<span class="fc" id="L152">        v = two.view();</span>
+<span class="fc" id="L153">        t = two.at();</span>
+<span class="fc" id="L154">        BigDecimal limit = amount(threshold.doubleValue() * (0.05 + 0.5 * random.nextDouble()));</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        boolean low = branch == AuditStatus.LOW_BALANCE;</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        Amounts checked = low ? new Amounts(x, limit, null, null) : new Amounts(x, null, limit, null);</span>
+<span class="fc" id="L157">        v = v.withStatus(branch.checkPassed(), t).withAmounts(checked);</span>
+<span class="fc" id="L158">        frame(t, v);</span>
+
+        // the money move
+<span class="fc" id="L161">        t = t.plusMillis(between(2_000, 10_000));</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        BigDecimal gap = low ? threshold.subtract(x) : x.subtract(threshold);</span>
+<span class="fc" id="L163">        BigDecimal swept = gap.min(limit).max(BigDecimal.ZERO);</span>
+<span class="fc" id="L164">        v = v.withStatus(v.auditStatus().swept(), t)</span>
+<span class="fc" id="L165">                .withAmounts(new Amounts(x, checked.sweptInMax(), checked.sweptOutMax(), swept));</span>
+<span class="fc" id="L166">        frame(t, v);</span>
+<span class="fc" id="L167">    }</span>
+
+<span class="fc" id="L169">    private record Step(ExecutionView view, Instant at, boolean failed) {</span>
+    }
+
+    /** One stage: maybe a throttle wait, then up to {@link #ATTEMPTS} calls with retry waits between them. */
+    private Step stage(ExecutionView v, Instant t) {
+<span class="fc bfc" id="L174" title="All 2 branches covered.">        if (random.nextDouble() &lt; THROTTLE) {</span>
+<span class="fc" id="L175">            Instant end = t.plusMillis(between(5_000, 40_000));</span>
+<span class="fc" id="L176">            v = v.plusDelay(new Delay(Delay.Kind.THROTTLE, t, end));</span>
+<span class="fc" id="L177">            frame(t, v);</span>
+<span class="fc" id="L178">            t = end;</span>
+        }
+<span class="fc" id="L180">        for (int attempt = 1; ; attempt++) {</span>
+<span class="fc" id="L181">            t = t.plusMillis(between(1_500, 15_000));   // the call</span>
+<span class="fc" id="L182">            double roll = random.nextDouble();</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">            if (roll &lt; HARD_FAILURE) {</span>
+<span class="fc" id="L184">                return fail(v, t);</span>
+            }
+<span class="fc bfc" id="L186" title="All 2 branches covered.">            if (roll &gt;= HARD_FAILURE + TRANSIENT_FAILURE) {</span>
+<span class="fc" id="L187">                return new Step(v, t, false);</span>
+            }
+<span class="fc bfc" id="L189" title="All 2 branches covered.">            if (attempt == ATTEMPTS) {</span>
+<span class="fc" id="L190">                return fail(v, t);</span>
+            }
+<span class="fc" id="L192">            Instant end = t.plusSeconds(10L &lt;&lt; attempt);   // back-off: 20s, 40s</span>
+<span class="fc" id="L193">            v = v.plusDelay(new Delay(Delay.Kind.RETRY, t, end));</span>
+<span class="fc" id="L194">            frame(t, v);</span>
+<span class="fc" id="L195">            t = end;</span>
+        }
+    }
+
+    private Step fail(ExecutionView v, Instant t) {
+<span class="fc" id="L200">        boolean timeout = random.nextBoolean();</span>
+<span class="fc" id="L201">        ExecutionView failed = v.withStatus(v.auditStatus().failure(timeout), t);</span>
+<span class="fc" id="L202">        frame(t, failed);</span>
+<span class="fc" id="L203">        return new Step(failed, t, true);</span>
+    }
+
+    private void frame(Instant at, ExecutionView view) {
+<span class="fc" id="L207">        frames.add(new Frame(at, order++, view));</span>
+<span class="fc" id="L208">    }</span>
+
+    // ---- plans and amounts ----
+
+    private PlanInstructions plan(int i) {
+<span class="fc" id="L213">        int n = i + 1;</span>
+<span class="fc" id="L214">        BigDecimal max = amount(5_000 + 5_000 * random.nextInt(10));</span>
+<span class="fc" id="L215">        BigDecimal min = amount(max.doubleValue() * 0.8);</span>
+<span class="fc" id="L216">        return new PlanInstructions(new UUID(random.nextLong(), random.nextLong()),</span>
+<span class="fc" id="L217">                PlanType.values()[i % PlanType.values().length], PlanStatus.ACTIVE,</span>
+<span class="fc" id="L218">                &quot;user-%02d&quot;.formatted(n),</span>
+<span class="fc" id="L219">                new DdaAccInfo(&quot;10000%04d&quot;.formatted(n), &quot;BANK-01&quot;),</span>
+<span class="fc" id="L220">                new InvAccInfo(&quot;20000%04d&quot;.formatted(n), &quot;OCC-01&quot;),</span>
+<span class="fc" id="L221">                Currency.getInstance(&quot;USD&quot;),</span>
+                new ThresholdsInfo(min, max, null, null),
+<span class="fc" id="L223">                PlanFrequency.EVERY_TIME_SLOT, null, null, null, 0L);</span>
+    }
+
+    private long between(long from, long to) {
+<span class="fc" id="L227">        return from + (long) (random.nextDouble() * (to - from));</span>
+    }
+
+    private static BigDecimal amount(double value) {
+<span class="fc" id="L231">        return BigDecimal.valueOf(Math.max(0, value)).setScale(2, RoundingMode.HALF_EVEN);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

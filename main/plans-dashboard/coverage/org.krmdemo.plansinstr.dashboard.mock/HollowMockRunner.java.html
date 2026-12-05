@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HollowMockRunner.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.mock</a> &gt; <span class="el_source">HollowMockRunner.java</span></div><h1>HollowMockRunner.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.mock;
+
+import org.krmdemo.plansinstr.dashboard.DashboardProperties;
+import org.krmdemo.plansinstr.dashboard.board.ExecutionBoard;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
+import reactor.core.scheduler.Schedulers;
+
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * Drives the {@link MockSimulation} on a simulated clock and feeds the {@link ExecutionBoard}:
+ * every {@code tick} of real time the clock moves on by {@code tick × speed}, the frames due are
+ * played, and the board gets the new time. On start it plays {@code warmup} at once, so the first
+ * page already shows executed rows.
+ */
+public final class HollowMockRunner implements SmartLifecycle {
+
+<span class="fc" id="L23">    private static final Logger log = LoggerFactory.getLogger(HollowMockRunner.class);</span>
+
+    private final MockSimulation simulation;
+    private final ExecutionBoard board;
+    private final DashboardProperties.Mock props;
+    private final Duration step;
+    private volatile Disposable ticks;
+    private Instant simNow;
+
+<span class="fc" id="L32">    public HollowMockRunner(MockSimulation simulation, ExecutionBoard board, DashboardProperties.Mock props) {</span>
+<span class="fc" id="L33">        this.simulation = simulation;</span>
+<span class="fc" id="L34">        this.board = board;</span>
+<span class="fc" id="L35">        this.props = props;</span>
+<span class="fc" id="L36">        this.step = Duration.ofNanos(Math.round(props.tick().toNanos() * props.speed()));</span>
+<span class="fc" id="L37">        this.simNow = props.origin();</span>
+<span class="fc" id="L38">    }</span>
+
+    @Override
+    public synchronized void start() {
+<span class="pc bpc" id="L42" title="1 of 2 branches missed.">        if (ticks != null) {</span>
+<span class="nc" id="L43">            return;</span>
+        }
+<span class="fc" id="L45">        simNow = simNow.plus(props.warmup());</span>
+<span class="fc" id="L46">        int played = simulation.advanceTo(simNow);</span>
+<span class="fc" id="L47">        board.tick(simNow);</span>
+<span class="fc" id="L48">        log.info(&quot;hollow mock: {} plans, {} frames of warm-up played, speed ×{}, tick {}&quot;,</span>
+<span class="fc" id="L49">                simulation.plans().size(), played, props.speed(), props.tick());</span>
+<span class="fc" id="L50">        ticks = Flux.interval(props.tick(), Schedulers.single())</span>
+<span class="pc" id="L51">                .subscribe(n -&gt; advance(), error -&gt; log.error(&quot;hollow mock stopped&quot;, error));</span>
+<span class="fc" id="L52">    }</span>
+
+    /** One tick: the clock moves on by {@code tick × speed}. */
+    synchronized void advance() {
+<span class="fc" id="L56">        simNow = simNow.plus(step);</span>
+<span class="fc" id="L57">        simulation.advanceTo(simNow);</span>
+<span class="fc" id="L58">        board.tick(simNow);</span>
+<span class="fc" id="L59">    }</span>
+
+    @Override
+    public synchronized void stop() {
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        if (ticks != null) {</span>
+<span class="fc" id="L64">            ticks.dispose();</span>
+<span class="fc" id="L65">            ticks = null;</span>
+        }
+<span class="fc" id="L67">    }</span>
+
+    @Override
+    public boolean isRunning() {
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        return ticks != null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

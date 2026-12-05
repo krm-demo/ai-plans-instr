@@ -1,0 +1,16 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+plans-exec,org.krmdemo.plansinstr.exec,BusinessCheck,0,4,0,0,0,1,0,2,0,2
+plans-exec,org.krmdemo.plansinstr.exec,SweepSagaProperties,17,36,2,2,2,6,3,1,1,1
+plans-exec,org.krmdemo.plansinstr.exec,SweepSagaPipeline.NextRunPolicy,0,22,0,0,0,3,0,3,0,3
+plans-exec,org.krmdemo.plansinstr.exec,CheckHighRetriever,0,43,0,2,0,7,0,6,0,5
+plans-exec,org.krmdemo.plansinstr.exec,JdbcPlanExecutionStore,8,249,1,1,1,44,1,14,0,14
+plans-exec,org.krmdemo.plansinstr.exec,Retriever,4,2,0,0,1,1,1,1,1,1
+plans-exec,org.krmdemo.plansinstr.exec,SweepSagaPipeline,16,268,6,12,4,47,6,25,1,21
+plans-exec,org.krmdemo.plansinstr.exec,CheckOneRetriever,43,0,2,0,7,0,6,0,5,0
+plans-exec,org.krmdemo.plansinstr.exec,SweepSagaPostgresPoller,15,70,0,2,3,15,2,8,2,7
+plans-exec,org.krmdemo.plansinstr.exec,SweptAmountRetriever,9,31,1,3,1,6,2,5,1,4
+plans-exec,org.krmdemo.plansinstr.exec,CheckLowRetriever,6,37,0,2,1,6,1,5,1,4
+plans-exec,org.krmdemo.plansinstr.exec,PlanExecutionStore.LeaseLostException,0,4,0,0,0,2,0,1,0,1
+plans-exec,org.krmdemo.plansinstr.exec,BalanceRetriever,9,39,1,1,1,6,2,4,1,4
+plans-exec,org.krmdemo.plansinstr.exec,PositionsRetriever,9,52,1,3,1,8,2,5,1,4
+plans-exec,org.krmdemo.plansinstr.exec,SweepSagaStage,19,193,3,5,2,33,5,16,2,15

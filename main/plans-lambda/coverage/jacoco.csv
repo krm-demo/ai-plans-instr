@@ -1,0 +1,5 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+plans-lambda,org.krmdemo.plansinstr.lambda.function,PlanFunctions,143,0,6,0,27,0,18,0,15,0
+plans-lambda,org.krmdemo.plansinstr.lambda,PlansLambdaApplication,10,0,0,0,4,0,3,0,3,0
+plans-lambda,org.krmdemo.plansinstr.lambda,RuntimeInfoConfig,25,0,2,0,8,0,4,0,3,0
+plans-lambda,org.krmdemo.plansinstr.lambda,MigrationFunctions,25,0,0,0,8,0,3,0,3,0

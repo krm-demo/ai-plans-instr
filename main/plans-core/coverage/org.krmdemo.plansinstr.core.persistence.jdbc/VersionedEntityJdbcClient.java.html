@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VersionedEntityJdbcClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.persistence.jdbc</a> &gt; <span class="el_source">VersionedEntityJdbcClient.java</span></div><h1>VersionedEntityJdbcClient.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.persistence.jdbc;
+
+import org.krmdemo.plansinstr.core.persistence.UuidV7Generator;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/**
+ * Reads and writes {@link VersionedEntity} rows of one table with Spring's {@link JdbcClient}.
+ * Every store of this project is built on it, so all tables share the envelope columns:
+ *
+ * &lt;pre&gt;
+ * id                  UUID        PRIMARY KEY,
+ * version             INTEGER     NOT NULL CHECK (version &amp;gt;= 1),
+ * last_updated_at     TIMESTAMPTZ NOT NULL,
+ * last_updated_reason TEXT,
+ * payload             JSONB       NOT NULL
+ * &lt;/pre&gt;
+ *
+ * &lt;p&gt;A table may have more columns, for example copies of payload fields to index or poll on.
+ * {@code insert} and {@code update} write them from the {@code extraColumns} map (column name to
+ * value); an {@link Instant} value is written as a UTC timestamp.
+ *
+ * @param &lt;T&gt; type of the payload
+ */
+public final class VersionedEntityJdbcClient&lt;T&gt; {
+
+    /** The envelope columns, in the order {@link #mapRow} reads them. */
+    public static final String COLUMNS = &quot;id, version, last_updated_at, last_updated_reason, payload&quot;;
+
+<span class="fc" id="L44">    private static final Pattern NAME = Pattern.compile(&quot;[a-z][a-z0-9_]*&quot;);</span>
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+    private final Clock clock;
+    private final String table;
+    private final Class&lt;T&gt; payloadType;
+<span class="fc" id="L51">    private final UuidV7Generator ids = new UuidV7Generator();</span>
+
+    /**
+     * @param json  mapper for the payload
+     * @param clock source of {@code last_updated_at} and of the time inside new ids
+     * @param table table name: lower case letters, digits and underscores
+     */
+<span class="fc" id="L58">    public VersionedEntityJdbcClient(JdbcClient jdbc, JsonMapper json, Clock clock, String table, Class&lt;T&gt; payloadType) {</span>
+<span class="fc" id="L59">        this.jdbc = jdbc;</span>
+<span class="fc" id="L60">        this.json = json;</span>
+<span class="fc" id="L61">        this.clock = clock;</span>
+<span class="fc" id="L62">        this.table = checkedName(table);</span>
+<span class="fc" id="L63">        this.payloadType = payloadType;</span>
+<span class="fc" id="L64">    }</span>
+
+    /** A new time-ordered id (UUIDv7) for the current time of the clock. */
+    public UUID nextId() {
+<span class="fc" id="L68">        return ids.next(clock.millis());</span>
+    }
+
+    /** Inserts the payload under a new id, as version 1. */
+    public VersionedEntity&lt;T&gt; insert(T payload, String reason) {
+<span class="fc" id="L73">        return insert(nextId(), payload, reason, Map.of());</span>
+    }
+
+    /**
+     * Inserts the payload under the given id, as version 1.
+     *
+     * @param extraColumns values of the table's own columns; an empty map when it has none
+     */
+    public VersionedEntity&lt;T&gt; insert(UUID id, T payload, String reason, Map&lt;String, ?&gt; extraColumns) {
+<span class="fc" id="L82">        VersionedEntity&lt;T&gt; entity = new VersionedEntity&lt;&gt;(id, 1, now(), reason, payload);</span>
+<span class="fc" id="L83">        StringBuilder columns = new StringBuilder(COLUMNS);</span>
+<span class="fc" id="L84">        StringBuilder values = new StringBuilder(</span>
+                &quot;:id, :version, :lastUpdatedAt, :lastUpdatedReason, CAST(:payload AS jsonb)&quot;);
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        for (String column : extraColumns.keySet()) {</span>
+<span class="fc" id="L87">            columns.append(&quot;, &quot;).append(checkedName(column));</span>
+<span class="fc" id="L88">            values.append(&quot;, :x_&quot;).append(column);</span>
+<span class="fc" id="L89">        }</span>
+<span class="fc" id="L90">        bind(jdbc.sql(&quot;INSERT INTO &quot; + table + &quot; (&quot; + columns + &quot;) VALUES (&quot; + values + &quot;)&quot;), entity, extraColumns)</span>
+<span class="fc" id="L91">                .update();</span>
+<span class="fc" id="L92">        return entity;</span>
+    }
+
+    /**
+     * Replaces the payload of the row that is still at {@code expectedVersion}.
+     *
+     * @return the stored entity, at {@code expectedVersion + 1}
+     * @throws OptimisticLockingFailureException when there is no row with this id at this version:
+     *         it was changed by someone else, or it does not exist
+     */
+    public VersionedEntity&lt;T&gt; update(UUID id, int expectedVersion, T payload, String reason,
+                                     Map&lt;String, ?&gt; extraColumns) {
+<span class="fc" id="L104">        VersionedEntity&lt;T&gt; entity = new VersionedEntity&lt;&gt;(id, expectedVersion + 1, now(), reason, payload);</span>
+<span class="fc" id="L105">        StringBuilder set = new StringBuilder(&quot;version = :version, last_updated_at = :lastUpdatedAt, &quot;</span>
+                + &quot;last_updated_reason = :lastUpdatedReason, payload = CAST(:payload AS jsonb)&quot;);
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        for (String column : extraColumns.keySet()) {</span>
+<span class="fc" id="L108">            set.append(&quot;, &quot;).append(checkedName(column)).append(&quot; = :x_&quot;).append(column);</span>
+<span class="fc" id="L109">        }</span>
+<span class="fc" id="L110">        int rows = bind(jdbc.sql(&quot;UPDATE &quot; + table + &quot; SET &quot; + set</span>
+                        + &quot; WHERE id = :id AND version = :expectedVersion&quot;), entity, extraColumns)
+<span class="fc" id="L112">                .param(&quot;expectedVersion&quot;, expectedVersion)</span>
+<span class="fc" id="L113">                .update();</span>
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        if (rows == 0) {</span>
+<span class="fc" id="L115">            throw new OptimisticLockingFailureException(</span>
+                    table + &quot; &quot; + id + &quot; is not at version &quot; + expectedVersion + &quot; (changed concurrently, or missing)&quot;);
+        }
+<span class="fc" id="L118">        return entity;</span>
+    }
+
+    public Optional&lt;VersionedEntity&lt;T&gt;&gt; findById(UUID id) {
+<span class="fc" id="L122">        return jdbc.sql(&quot;SELECT &quot; + COLUMNS + &quot; FROM &quot; + table + &quot; WHERE id = :id&quot;)</span>
+<span class="fc" id="L123">                .param(&quot;id&quot;, id)</span>
+<span class="fc" id="L124">                .query(this::mapRow)</span>
+<span class="fc" id="L125">                .optional();</span>
+    }
+
+    /**
+     * Selects entities with the caller's own conditions.
+     *
+     * @param clauses what follows {@code SELECT … FROM table}: {@code WHERE …}, {@code ORDER BY …},
+     *                {@code LIMIT …}; values go in as named parameters, never as text
+     */
+    public List&lt;VersionedEntity&lt;T&gt;&gt; find(String clauses, Map&lt;String, ?&gt; params) {
+<span class="fc" id="L135">        return jdbc.sql(&quot;SELECT &quot; + COLUMNS + &quot; FROM &quot; + table + &quot; &quot; + clauses)</span>
+<span class="fc" id="L136">                .params(params)</span>
+<span class="fc" id="L137">                .query(this::mapRow)</span>
+<span class="fc" id="L138">                .list();</span>
+    }
+
+    /** @return false when there was no such row */
+    public boolean deleteById(UUID id) {
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        return jdbc.sql(&quot;DELETE FROM &quot; + table + &quot; WHERE id = :id&quot;).param(&quot;id&quot;, id).update() &gt; 0;</span>
+    }
+
+    /** Maps a row that has the {@link #COLUMNS}; for statements a store writes itself. */
+    public VersionedEntity&lt;T&gt; mapRow(ResultSet rs, int rowNum) throws SQLException {
+<span class="fc" id="L148">        return new VersionedEntity&lt;&gt;(</span>
+<span class="fc" id="L149">                rs.getObject(&quot;id&quot;, UUID.class),</span>
+<span class="fc" id="L150">                rs.getInt(&quot;version&quot;),</span>
+<span class="fc" id="L151">                rs.getObject(&quot;last_updated_at&quot;, OffsetDateTime.class).toInstant(),</span>
+<span class="fc" id="L152">                rs.getString(&quot;last_updated_reason&quot;),</span>
+<span class="fc" id="L153">                json.readValue(rs.getString(&quot;payload&quot;), payloadType));</span>
+    }
+
+    /** The clock's time as it is stored: in milliseconds, like the time inside the ids. */
+    public Instant now() {
+<span class="fc" id="L158">        return clock.instant().truncatedTo(ChronoUnit.MILLIS);</span>
+    }
+
+    private JdbcClient.StatementSpec bind(JdbcClient.StatementSpec statement, VersionedEntity&lt;T&gt; entity,
+                                          Map&lt;String, ?&gt; extraColumns) {
+<span class="fc" id="L163">        JdbcClient.StatementSpec bound = statement</span>
+<span class="fc" id="L164">                .param(&quot;id&quot;, entity.id())</span>
+<span class="fc" id="L165">                .param(&quot;version&quot;, entity.version())</span>
+<span class="fc" id="L166">                .param(&quot;lastUpdatedAt&quot;, entity.lastUpdatedAt().atOffset(ZoneOffset.UTC))</span>
+<span class="fc" id="L167">                .param(&quot;lastUpdatedReason&quot;, entity.lastUpdatedReason())</span>
+<span class="fc" id="L168">                .param(&quot;payload&quot;, json.writeValueAsString(entity.payload()));</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        for (Map.Entry&lt;String, ?&gt; column : extraColumns.entrySet()) {</span>
+<span class="fc" id="L170">            Object value = column.getValue();</span>
+<span class="fc" id="L171">            bound = bound.param(&quot;x_&quot; + column.getKey(),</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">                    value instanceof Instant instant ? instant.atOffset(ZoneOffset.UTC) : value);</span>
+<span class="fc" id="L173">        }</span>
+<span class="fc" id="L174">        return bound;</span>
+    }
+
+    /** Table and column names are put into the SQL text, so only plain identifiers are accepted. */
+    private static String checkedName(String name) {
+<span class="pc bpc" id="L179" title="1 of 4 branches missed.">        if (name == null || !NAME.matcher(name).matches()) {</span>
+<span class="fc" id="L180">            throw new IllegalArgumentException(&quot;not a plain lower-case SQL identifier: &quot; + name);</span>
+        }
+<span class="fc" id="L182">        return name;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

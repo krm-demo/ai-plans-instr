@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Retriever.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-exec</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.exec</a> &gt; <span class="el_source">Retriever.java</span></div><h1>Retriever.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.exec;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.model.events.AuditEvent;
+import reactor.core.publisher.Mono;
+
+/**
+ * One step of a saga stage. It reads the whole execution and returns its one event type
+ * (one-to-one); it never changes the execution.
+ *
+ * &lt;p&gt;Two kinds: the data retrievers ({@link BalanceRetriever}, {@link PositionsRetriever}) fetch a value; the check
+ * retrievers ({@link CheckOneRetriever}, {@link CheckLowRetriever}, {@link CheckHighRetriever}) fetch nothing and
+ * only validate. {@link SweptAmountRetriever} calculates the swept amount and calls nothing.
+ *
+ * &lt;p&gt;Retrievers of one stage all receive the same input, so a retriever that needs another's
+ * result belongs to a later stage.
+ *
+ * @param &lt;E&gt; the event type this retriever produces
+ */
+public interface Retriever&lt;E extends AuditEvent&gt; {
+
+    /** Name for logs; defaults to the class name. */
+    default String name() {
+<span class="nc" id="L24">        return getClass().getSimpleName();</span>
+    }
+
+    /**
+     * Whether the stage calls this retriever for {@code input}; for example check low only in the Swept-In branch.
+     * Defaults to always.
+     */
+    default boolean appliesTo(PlanExecution input) {
+<span class="fc" id="L32">        return true;</span>
+    }
+
+    /**
+     * Retrieves and returns the event. May block: the stage subscribes on its own scheduler.
+     * Should complete with exactly one event.
+     */
+    Mono&lt;E&gt; retrieve(PlanExecution input);
+
+    /**
+     * This retriever's event for a failed attempt (an exception, a timeout or no result),
+     * typically with this retriever's retry or failure status.
+     */
+    E failed(PlanExecution input, Throwable cause);
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

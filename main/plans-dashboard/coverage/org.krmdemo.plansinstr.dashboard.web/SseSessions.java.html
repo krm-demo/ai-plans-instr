@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SseSessions.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.web</a> &gt; <span class="el_source">SseSessions.java</span></div><h1>SseSessions.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.web;
+
+import org.krmdemo.plansinstr.dashboard.info.PageInfo;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
+
+/**
+ * The SSE sessions of this sse-app: one per connection to {@code GET /sse-live-page/events}, from its first event to its end.
+ *
+ * &lt;p&gt;Each session gets an id when it opens; the page receives it in its first event (the {@code snapshot}) and shows
+ * it in its footer. {@code POST /sse-live-page} with {@code session=&lt;id&gt;} returns the session's status as JSON. A closed session
+ * stays known for {@link #RETAIN}, so its status can still be asked for after a reconnect.
+ *
+ * &lt;p&gt;Later, the same id is where a page will change its own session (how often the clock ticks, which events it
+ * wants); today a session is only counted.
+ */
+public final class SseSessions {
+
+    /** How long a closed session stays known. */
+<span class="fc" id="L30">    public static final Duration RETAIN = Duration.ofMinutes(10);</span>
+
+<span class="fc" id="L32">    private final Map&lt;String, Session&gt; sessions = new ConcurrentHashMap&lt;&gt;();</span>
+    private final Clock clock;
+
+<span class="fc" id="L35">    public SseSessions(Clock clock) {</span>
+<span class="fc" id="L36">        this.clock = clock;</span>
+<span class="fc" id="L37">    }</span>
+
+    /** A new session, open from now. */
+    public Session open() {
+<span class="fc" id="L41">        purge();</span>
+<span class="fc" id="L42">        Session s = new Session(UUID.randomUUID().toString(), clock.instant(), clock);</span>
+<span class="fc" id="L43">        sessions.put(s.id(), s);</span>
+<span class="fc" id="L44">        return s;</span>
+    }
+
+    /** The session with this id, open or closed less than {@link #RETAIN} ago. */
+    public Optional&lt;Session&gt; get(String id) {
+<span class="fc" id="L49">        purge();</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">        return Optional.ofNullable(id == null ? null : sessions.get(id.strip()));</span>
+    }
+
+    /** How many sessions are open now. */
+    public long openCount() {
+<span class="fc" id="L55">        return sessions.values().stream().filter(Session::isOpen).count();</span>
+    }
+
+    private void purge() {
+<span class="fc" id="L59">        Instant oldest = clock.instant().minus(RETAIN);</span>
+<span class="fc bfc" id="L60" title="All 4 branches covered.">        sessions.values().removeIf(s -&gt; s.closedAt() != null &amp;&amp; s.closedAt().isBefore(oldest));</span>
+<span class="fc" id="L61">    }</span>
+
+    /** One SSE connection: when it opened, what it was sent, when it closed. */
+    public static final class Session {
+
+        private final String id;
+        private final Instant connectedAt;
+        private final Clock clock;
+<span class="fc" id="L69">        private final AtomicLong events = new AtomicLong();</span>
+<span class="fc" id="L70">        private final Map&lt;String, LongAdder&gt; byName = new ConcurrentHashMap&lt;&gt;();</span>
+        private volatile Instant lastEventAt;
+        private volatile String lastEventName;
+        private volatile Instant closedAt;
+        private volatile String closedBy;
+
+<span class="fc" id="L76">        Session(String id, Instant connectedAt, Clock clock) {</span>
+<span class="fc" id="L77">            this.id = id;</span>
+<span class="fc" id="L78">            this.connectedAt = connectedAt;</span>
+<span class="fc" id="L79">            this.clock = clock;</span>
+<span class="fc" id="L80">        }</span>
+
+        /** One more event went out. */
+        public void sent(String eventName) {
+<span class="fc" id="L84">            events.incrementAndGet();</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">            byName.computeIfAbsent(eventName == null ? &quot;message&quot; : eventName, n -&gt; new LongAdder()).increment();</span>
+<span class="fc" id="L86">            lastEventName = eventName;</span>
+<span class="fc" id="L87">            lastEventAt = clock.instant();</span>
+<span class="fc" id="L88">        }</span>
+
+        /** The connection ended: {@code cancel} (the page went away), {@code onError} or {@code onComplete}. */
+        public void close(String signal) {
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">            if (closedAt == null) {</span>
+<span class="fc" id="L93">                closedBy = signal;</span>
+<span class="fc" id="L94">                closedAt = clock.instant();</span>
+            }
+<span class="fc" id="L96">        }</span>
+
+        public String id() {
+<span class="fc" id="L99">            return id;</span>
+        }
+
+        /** The first 8 characters of the id: what the footer shows. */
+        public String shortId() {
+<span class="fc" id="L104">            return id.substring(0, 8);</span>
+        }
+
+        public Instant connectedAt() {
+<span class="fc" id="L108">            return connectedAt;</span>
+        }
+
+        public long events() {
+<span class="fc" id="L112">            return events.get();</span>
+        }
+
+        public Instant lastEventAt() {
+<span class="nc" id="L116">            return lastEventAt;</span>
+        }
+
+        public String lastEventName() {
+<span class="nc" id="L120">            return lastEventName;</span>
+        }
+
+        public Instant closedAt() {
+<span class="fc" id="L124">            return closedAt;</span>
+        }
+
+        public boolean isOpen() {
+<span class="fc bfc" id="L128" title="All 2 branches covered.">            return closedAt == null;</span>
+        }
+
+        /** The status, as {@code POST /sse-live-page} returns it. */
+        public Map&lt;String, Object&gt; status() {
+<span class="fc" id="L133">            Map&lt;String, Object&gt; m = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L134">            m.put(&quot;id&quot;, id);</span>
+<span class="fc" id="L135">            m.put(&quot;open&quot;, isOpen());</span>
+<span class="fc" id="L136">            m.put(&quot;connectedAt&quot;, connectedAt);</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            m.put(&quot;connectedFor&quot;, PageInfo.duration(Duration.between(connectedAt, closedAt != null ? closedAt : clock.instant())));</span>
+<span class="fc" id="L138">            m.put(&quot;eventsSent&quot;, events.get());</span>
+<span class="fc" id="L139">            m.put(&quot;lastEventAt&quot;, lastEventAt);</span>
+<span class="fc" id="L140">            m.put(&quot;lastEvent&quot;, lastEventName);</span>
+<span class="fc" id="L141">            Map&lt;String, Long&gt; counts = new TreeMap&lt;&gt;();</span>
+<span class="fc" id="L142">            byName.forEach((name, n) -&gt; counts.put(name, n.sum()));</span>
+<span class="fc" id="L143">            m.put(&quot;eventsByName&quot;, counts);</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            if (closedAt != null) {</span>
+<span class="fc" id="L145">                m.put(&quot;closedAt&quot;, closedAt);</span>
+<span class="fc" id="L146">                m.put(&quot;closedBy&quot;, closedBy);</span>
+            }
+<span class="fc" id="L148">            return m;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RestInfo.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model</a> &gt; <span class="el_source">RestInfo.java</span></div><h1>RestInfo.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model;
+
+import jakarta.validation.Valid;
+
+import lombok.Builder;
+import java.time.Instant;
+
+/**
+ * Who saved a plan, when, and on which build. The server sets this on every create and
+ * update; any value a client sends for it is replaced.
+ *
+ * @param userAgent   HTTP {@code User-Agent} of the caller; {@code null} when the call did
+ *                    not come through HTTP (for example a direct Lambda invoke)
+ * @param timestamp   when the save was handled (UTC)
+ * @param runtimeInfo the Lambda instance and build that handled the save
+ */
+@Builder(toBuilder = true)
+<span class="nc" id="L18">public record RestInfo(</span>
+        String userAgent,
+        Instant timestamp,
+        @Valid RuntimeInfo runtimeInfo) {
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SseLivePageController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.web</a> &gt; <span class="el_source">SseLivePageController.java</span></div><h1>SseLivePageController.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.web;
+
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import org.krmdemo.plansinstr.dashboard.DashboardProperties;
+import org.krmdemo.plansinstr.dashboard.board.DashboardEvent;
+import org.krmdemo.plansinstr.dashboard.board.ExecutionBoard;
+import org.krmdemo.plansinstr.dashboard.board.RowRenderer;
+import org.krmdemo.plansinstr.dashboard.info.BuildInfo;
+import org.krmdemo.plansinstr.dashboard.info.PageInfo;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionPhase;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import reactor.core.publisher.Flux;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.List;
+
+/**
+ * The sse-live-page and its event stream. The page is named as its template, CSS and JS, and everything of it
+ * lives under its own path, so more dashboards can share the sub-domain later.
+ * &lt;ul&gt;
+ *   &lt;li&gt;{@code GET /sse-live-page}: the live page, rendered by Thymeleaf with all four views and empty placeholders;
+ *       the URL fragment ({@code #scale}) picks the view, in the browser alone;&lt;/li&gt;
+ *   &lt;li&gt;{@code GET /sse-live-page/events}: Server-Sent Events, a {@code snapshot} first, then the changes;&lt;/li&gt;
+ *   &lt;li&gt;{@code POST /sse-live-page} with {@code session=&lt;id&gt;}: the status of one SSE session, with the same
+ *       build-info and runtime-info, as JSON;&lt;/li&gt;
+ *   &lt;li&gt;{@code GET /info}: the build-info and runtime-info of the app, as JSON;&lt;/li&gt;
+ *   &lt;li&gt;{@code GET /}: a redirect to the page (with the query, such as {@code ?range=week}).&lt;/li&gt;
+ * &lt;/ul&gt;
+ */
+@Controller
+public class SseLivePageController {
+
+    /** The page. */
+    public static final String PAGE = &quot;/sse-live-page&quot;;
+    /** Its event stream. */
+    public static final String EVENTS = PAGE + &quot;/events&quot;;
+
+    /** A comment line this often, so proxies keep a quiet stream open. */
+<span class="fc" id="L53">    static final Duration HEARTBEAT = Duration.ofSeconds(15);</span>
+    /** How long the browser waits before it reconnects. */
+<span class="fc" id="L55">    static final Duration RECONNECT = Duration.ofSeconds(2);</span>
+
+    private final ExecutionBoard board;
+    private final DashboardProperties props;
+<span class="fc" id="L59">    private final StateChartSvg stateChart = new StateChartSvg();</span>
+
+    private final PageInfo pageInfo;
+
+    private final SseSessions sessions;
+
+    public SseLivePageController(ExecutionBoard board, DashboardProperties props, PageInfo pageInfo,
+<span class="fc" id="L66">                               SseSessions sessions) {</span>
+<span class="fc" id="L67">        this.board = board;</span>
+<span class="fc" id="L68">        this.props = props;</span>
+<span class="fc" id="L69">        this.pageInfo = pageInfo;</span>
+<span class="fc" id="L70">        this.sessions = sessions;</span>
+<span class="fc" id="L71">    }</span>
+
+    /** The Time-Line's grid: a line every five minutes of the clock. */
+<span class="fc" id="L74">    static final Duration TIME_LINE_GRID = Duration.ofMinutes(5);</span>
+
+    /** The root leads to the page, with the query (the fragment stays in the browser, which keeps it). */
+    @GetMapping(&quot;/&quot;)
+    public ResponseEntity&lt;Void&gt; root(ServerWebExchange exchange) {
+<span class="fc" id="L79">        String query = exchange.getRequest().getURI().getRawQuery();</span>
+<span class="fc" id="L80">        return ResponseEntity.status(HttpStatus.FOUND)</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">                .location(java.net.URI.create(query == null ? PAGE : PAGE + &quot;?&quot; + query)).build();</span>
+    }
+
+    @GetMapping(PAGE)
+    public String page(@RequestParam(name = &quot;range&quot;, required = false) String range, Model model) {
+<span class="fc" id="L86">        TimeRange chosen = TimeRange.parse(range);</span>
+<span class="fc" id="L87">        model.addAttribute(&quot;range&quot;, chosen);</span>
+<span class="fc" id="L88">        model.addAttribute(&quot;rangeFrom&quot;, pageInfo.whenShort(board.snapshot().clock().now().minus(chosen.duration())));</span>
+<span class="fc" id="L89">        model.addAttribute(&quot;ranges&quot;, List.of(TimeRange.values()));</span>
+<span class="fc" id="L90">        model.addAttribute(&quot;page&quot;, PAGE);</span>
+<span class="fc" id="L91">        model.addAttribute(&quot;events&quot;, EVENTS);</span>
+<span class="fc" id="L92">        model.addAttribute(&quot;views&quot;, List.of(DashboardView.values()));</span>
+<span class="fc" id="L93">        model.addAttribute(&quot;defaultView&quot;, DashboardView.DEFAULT);</span>
+<span class="fc" id="L94">        model.addAttribute(&quot;phases&quot;, List.of(ExecutionPhase.values()));</span>
+<span class="fc" id="L95">        model.addAttribute(&quot;statuses&quot;, List.of(AuditStatus.values()));</span>
+<span class="fc" id="L96">        model.addAttribute(&quot;lanes&quot;, board.lanes());</span>
+<span class="fc" id="L97">        model.addAttribute(&quot;stateChart&quot;, stateChart.svg());</span>
+<span class="fc" id="L98">        model.addAttribute(&quot;timeLineSpan&quot;, props.timeLineSpan().toSeconds());</span>
+<span class="fc" id="L99">        model.addAttribute(&quot;timeLineNow&quot;, props.timeLineNow());</span>
+<span class="fc" id="L100">        model.addAttribute(&quot;timeLineGrid&quot;, TIME_LINE_GRID.toSeconds());</span>
+<span class="fc" id="L101">        model.addAttribute(&quot;scaleTicks&quot;, ExecutionBoard.MAX_SCALE_STEPS);</span>
+<span class="fc" id="L102">        model.addAttribute(&quot;tick&quot;, props.mock().tick().toMillis());</span>
+<span class="fc" id="L103">        model.addAttribute(&quot;throttleSlots&quot;, RowRenderer.THROTTLE_SLOTS);</span>
+<span class="fc" id="L104">        model.addAttribute(&quot;retrySlots&quot;, RowRenderer.RETRY_SLOTS);</span>
+<span class="fc" id="L105">        return &quot;sse-live-page&quot;;</span>
+    }
+
+    /** The build-info and runtime-info of this sse-app, as JSON (what the footer shows, and the links). */
+    @GetMapping(path = &quot;/info&quot;, produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    public Map&lt;String, Object&gt; info() {
+<span class="fc" id="L112">        BuildInfo b = pageInfo.getBuild();</span>
+<span class="fc" id="L113">        Map&lt;String, Object&gt; links = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L114">        links.put(&quot;repository&quot;, b.repoUrl());</span>
+<span class="fc" id="L115">        links.put(&quot;source&quot;, b.refUrl());</span>
+<span class="fc" id="L116">        links.put(&quot;commit&quot;, b.commitUrl());</span>
+<span class="fc" id="L117">        links.put(&quot;workflowRun&quot;, b.runUrl());</span>
+<span class="fc" id="L118">        links.put(&quot;module&quot;, b.moduleUrl());</span>
+<span class="fc" id="L119">        Map&lt;String, Object&gt; info = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L120">        info.put(&quot;build&quot;, b);</span>
+<span class="fc" id="L121">        info.put(&quot;runtime&quot;, pageInfo.getRuntime());</span>
+<span class="fc" id="L122">        info.put(&quot;uptime&quot;, PageInfo.duration(pageInfo.getRuntime().uptime(Instant.now())));</span>
+<span class="fc" id="L123">        info.put(&quot;sseClients&quot;, board.subscribers());</span>
+<span class="fc" id="L124">        info.put(&quot;sseSessionsOpen&quot;, sessions.openCount());</span>
+<span class="fc" id="L125">        info.put(&quot;links&quot;, links);</span>
+<span class="fc" id="L126">        return info;</span>
+    }
+
+    @GetMapping(path = EVENTS, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @ResponseBody
+    public Flux&lt;ServerSentEvent&lt;Object&gt;&gt; events() {
+<span class="fc" id="L132">        return Flux.defer(() -&gt; {</span>
+<span class="fc" id="L133">            SseSessions.Session session = sessions.open();</span>
+<span class="fc" id="L134">            Flux&lt;ServerSentEvent&lt;Object&gt;&gt; events = board.events()</span>
+<span class="fc" id="L135">                    .map(event -&gt; forSession(event, session))</span>
+<span class="fc" id="L136">                    .map(SseLivePageController::toSse)</span>
+<span class="fc" id="L137">                    .doOnNext(sse -&gt; session.sent(sse.event()));</span>
+<span class="fc" id="L138">            Flux&lt;ServerSentEvent&lt;Object&gt;&gt; heartbeat = Flux.interval(HEARTBEAT)</span>
+<span class="pc" id="L139">                    .map(n -&gt; ServerSentEvent.builder().comment(&quot;heartbeat&quot;).build());</span>
+<span class="fc" id="L140">            return Flux.merge(events, heartbeat).doFinally(signal -&gt; session.close(signal.toString()));</span>
+        });
+    }
+
+    /**
+     * The status of one SSE session (one connection to {@code GET /sse-live-page/events}), with the build-info and
+     * the runtime-info. {@code session} is required: the id the page shows in its footer, or the {@code session} of
+     * the first event of the stream. As a query parameter or a form field:
+     * {@code curl -X POST 'https://plans-dashboard.krm-demo.org/sse-live-page?session=&lt;id&gt;'}.
+     * Later, the same request is where a page will change its own session.
+     */
+    @PostMapping(path = PAGE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    public Mono&lt;ResponseEntity&lt;Map&lt;String, Object&gt;&gt;&gt; sessionStatus(
+            @RequestParam(name = &quot;session&quot;, required = false) String query, ServerWebExchange exchange) {
+<span class="pc bpc" id="L155" title="1 of 4 branches missed.">        Mono&lt;String&gt; id = query != null &amp;&amp; !query.isBlank() ? Mono.just(query)</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">                : exchange.getFormData().mapNotNull(form -&gt; form.getFirst(&quot;session&quot;)).filter(s -&gt; !s.isBlank());</span>
+<span class="fc" id="L157">        return id.map(sid -&gt; sessions.get(sid)</span>
+<span class="fc" id="L158">                        .map(session -&gt; {</span>
+<span class="fc" id="L159">                            Map&lt;String, Object&gt; body = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L160">                            body.put(&quot;session&quot;, session.status());</span>
+<span class="fc" id="L161">                            body.putAll(info());</span>
+<span class="fc" id="L162">                            return ResponseEntity.ok(body);</span>
+                        })
+<span class="fc" id="L164">                        .orElseGet(() -&gt; ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.&lt;String, Object&gt;of(</span>
+                                &quot;error&quot;, &quot;no SSE session &quot; + sid + &quot; (closed sessions are kept for &quot;
+<span class="fc" id="L166">                                        + SseSessions.RETAIN.toMinutes() + &quot; minutes)&quot;,</span>
+<span class="fc" id="L167">                                &quot;openSessions&quot;, sessions.openCount()))))</span>
+<span class="fc" id="L168">                .defaultIfEmpty(ResponseEntity.badRequest().body(Map.&lt;String, Object&gt;of(</span>
+                        &quot;error&quot;, &quot;the parameter 'session' is required: the id the page shows in its footer, &quot;
+                                + &quot;or the 'session' of the first event of GET &quot; + EVENTS,
+<span class="fc" id="L171">                        &quot;openSessions&quot;, sessions.openCount())));</span>
+    }
+
+    /** The first event names the session; every clock event carries the session's own numbers for the footer. */
+    private DashboardEvent forSession(DashboardEvent event, SseSessions.Session session) {
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        if (event instanceof DashboardEvent.Snapshot snapshot) {</span>
+<span class="fc" id="L177">            return snapshot.forSession(session.id());</span>
+        }
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        if (event instanceof DashboardEvent.Clock clock) {</span>
+<span class="fc" id="L180">            Map&lt;String, String&gt; text = new LinkedHashMap&lt;&gt;(clock.text());</span>
+<span class="fc" id="L181">            text.put(&quot;sseId&quot;, session.shortId());</span>
+<span class="fc" id="L182">            text.put(&quot;sseSince&quot;, pageInfo.time(session.connectedAt()));</span>
+<span class="fc" id="L183">            text.put(&quot;sseEvents&quot;, String.format(java.util.Locale.US, &quot;%,d&quot;, session.events() + 1));</span>
+<span class="fc" id="L184">            text.put(&quot;sseLast&quot;, pageInfo.time(java.time.Instant.now()));</span>
+<span class="fc" id="L185">            return new DashboardEvent.Clock(clock.now(), text, clock.vars());</span>
+        }
+<span class="fc" id="L187">        return event;</span>
+    }
+
+    static ServerSentEvent&lt;Object&gt; toSse(DashboardEvent event) {
+<span class="fc" id="L191">        ServerSentEvent.Builder&lt;Object&gt; sse = ServerSentEvent.builder((Object) event).event(event.eventName());</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        if (event instanceof DashboardEvent.Snapshot) {</span>
+<span class="fc" id="L193">            sse.retry(RECONNECT);</span>
+        }
+<span class="fc" id="L195">        return sse.build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

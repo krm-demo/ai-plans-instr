@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JdbcPlanExecutionStore.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-exec</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.exec</a> &gt; <span class="el_source">JdbcPlanExecutionStore.java</span></div><h1>JdbcPlanExecutionStore.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.exec;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.persistence.jdbc.VersionedEntity;
+import org.krmdemo.plansinstr.core.persistence.jdbc.VersionedEntityJdbcClient;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+import javax.sql.DataSource;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * {@link PlanExecutionStore} on the Postgres table {@code plan_execution}
+ * (see {@code plans/exec/db/plan_execution.sql}).
+ *
+ * &lt;p&gt;A row is a {@link VersionedEntity} with the whole execution as its JSONB {@code payload};
+ * status, derived amounts and {@code finished} are copied into columns on every write. The
+ * execution's {@code version} is the envelope's: it is not stored inside the payload and is put
+ * into the record when a row is read. {@code last_updated_reason} is the audit status that was
+ * written, or {@code CLAIMED}.
+ *
+ * &lt;p&gt;Claiming is one statement: {@code SELECT … FOR UPDATE SKIP LOCKED} picks due rows that no
+ * one else is locking, and the {@code UPDATE} moves their {@code visible_at} to the end of the
+ * lease and increments the version. No lock is held after it returns.
+ */
+public final class JdbcPlanExecutionStore implements PlanExecutionStore {
+
+    private static final String CLAIM = &quot;&quot;&quot;
+            WITH due AS (
+                SELECT id
+                FROM plan_execution
+                WHERE NOT finished AND visible_at &lt;= :now
+                ORDER BY visible_at, id
+                LIMIT :limit
+                FOR UPDATE SKIP LOCKED
+            )
+            UPDATE plan_execution pe
+            SET visible_at = :leaseEnd,
+                version = pe.version + 1,
+                last_updated_at = :now,
+                last_updated_reason = 'CLAIMED'
+            FROM due
+            WHERE pe.id = due.id
+            RETURNING pe.id, pe.version, pe.last_updated_at, pe.last_updated_reason, pe.payload
+            &quot;&quot;&quot;;
+
+    private final JdbcClient jdbc;
+    private final VersionedEntityJdbcClient&lt;PlanExecution&gt; entities;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+
+    /**
+     * @param json mapper for the payload; the event types are listed on the sealed {@code AuditEvent}
+     *             itself, and events of other types are kept as {@code UnknownAuditEvent}
+     */
+<span class="fc" id="L67">    public JdbcPlanExecutionStore(DataSource dataSource, JsonMapper json, Clock clock) {</span>
+<span class="fc" id="L68">        this.jdbc = JdbcClient.create(dataSource);</span>
+<span class="fc" id="L69">        this.entities = new VersionedEntityJdbcClient&lt;&gt;(jdbc, json, clock, &quot;plan_execution&quot;, PlanExecution.class);</span>
+<span class="fc" id="L70">        this.tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));</span>
+<span class="fc" id="L71">        this.clock = clock;</span>
+<span class="fc" id="L72">    }</span>
+
+    @Override
+    public PlanExecution insert(PlanExecution execution) {
+<span class="fc" id="L76">        Map&lt;String, Object&gt; columns = columns(execution, execution.scheduledAt(), isFinished(execution));</span>
+<span class="fc" id="L77">        columns.put(&quot;scheduled_at&quot;, execution.scheduledAt());</span>
+<span class="fc" id="L78">        VersionedEntity&lt;PlanExecution&gt; stored = entities.insert(</span>
+<span class="fc" id="L79">                execution.executionId(), execution.withVersion(null), reason(execution), columns);</span>
+<span class="fc" id="L80">        return execution.withVersion((long) stored.version());</span>
+    }
+
+    @Override
+    public List&lt;PlanExecution&gt; claimDue(int limit, Duration lease) {
+<span class="fc" id="L85">        Instant now = clock.instant();</span>
+<span class="fc" id="L86">        return tx.execute(status -&gt; jdbc.sql(CLAIM)</span>
+<span class="fc" id="L87">                .param(&quot;now&quot;, utc(now))</span>
+<span class="fc" id="L88">                .param(&quot;leaseEnd&quot;, utc(now.plus(lease)))</span>
+<span class="fc" id="L89">                .param(&quot;limit&quot;, limit)</span>
+<span class="fc" id="L90">                .query((rs, rowNum) -&gt; toExecution(entities.mapRow(rs, rowNum)))</span>
+<span class="fc" id="L91">                .list());</span>
+    }
+
+    @Override
+    public PlanExecution checkpoint(PlanExecution execution, Duration lease) {
+<span class="fc" id="L96">        return update(execution, clock.instant().plus(lease), isFinished(execution));</span>
+    }
+
+    @Override
+    public PlanExecution complete(PlanExecution finished, Optional&lt;PlanExecution&gt; next) {
+<span class="fc" id="L101">        return tx.execute(status -&gt; {</span>
+<span class="fc" id="L102">            PlanExecution stored = update(finished, clock.instant(), true);</span>
+<span class="fc" id="L103">            next.ifPresent(this::insert);</span>
+<span class="fc" id="L104">            return stored;</span>
+        });
+    }
+
+    private PlanExecution update(PlanExecution execution, Instant visibleAt, boolean finished) {
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">        if (execution.version() == null) {</span>
+<span class="nc" id="L110">            throw new IllegalArgumentException(&quot;execution &quot; + execution.executionId() + &quot; has no version&quot;);</span>
+        }
+        try {
+<span class="fc" id="L113">            VersionedEntity&lt;PlanExecution&gt; stored = entities.update(</span>
+<span class="fc" id="L114">                    execution.executionId(), Math.toIntExact(execution.version()), execution.withVersion(null),</span>
+<span class="fc" id="L115">                    reason(execution), columns(execution, visibleAt, finished));</span>
+<span class="fc" id="L116">            return execution.withVersion((long) stored.version());</span>
+<span class="fc" id="L117">        } catch (OptimisticLockingFailureException e) {</span>
+<span class="fc" id="L118">            throw new LeaseLostException(&quot;execution &quot; + execution.executionId()</span>
+<span class="fc" id="L119">                    + &quot; is no longer at version &quot; + execution.version());</span>
+        }
+    }
+
+    /** The copies of payload fields that the table keeps in columns of its own. */
+    private static Map&lt;String, Object&gt; columns(PlanExecution execution, Instant visibleAt, boolean finished) {
+<span class="fc" id="L125">        Map&lt;String, Object&gt; columns = new LinkedHashMap&lt;&gt;();   // null values are allowed</span>
+<span class="fc" id="L126">        columns.put(&quot;visible_at&quot;, visibleAt);</span>
+<span class="fc" id="L127">        columns.put(&quot;finished&quot;, finished);</span>
+<span class="fc" id="L128">        columns.put(&quot;audit_status&quot;, execution.auditStatus().name());</span>
+<span class="fc" id="L129">        columns.put(&quot;balance&quot;, execution.balance());</span>
+<span class="fc" id="L130">        columns.put(&quot;swept_in_max&quot;, execution.sweptInMax());</span>
+<span class="fc" id="L131">        columns.put(&quot;swept_out_max&quot;, execution.sweptOutMax());</span>
+<span class="fc" id="L132">        columns.put(&quot;swept_amt&quot;, execution.sweptAmt());</span>
+<span class="fc" id="L133">        return columns;</span>
+    }
+
+    /** {@code last_updated_reason} of a write: the status the execution has reached. */
+    private static String reason(PlanExecution execution) {
+<span class="fc" id="L138">        return execution.auditStatus().name();</span>
+    }
+
+    private static PlanExecution toExecution(VersionedEntity&lt;PlanExecution&gt; entity) {
+<span class="fc" id="L142">        return entity.payload().withVersion((long) entity.version());</span>
+    }
+
+    /** Finished executions are never claimed again: a success, or the (sticky) first failure. */
+    static boolean isFinished(PlanExecution execution) {
+<span class="fc" id="L147">        return execution.auditStatus().isFinal();</span>
+    }
+
+    private static OffsetDateTime utc(Instant instant) {
+<span class="fc" id="L151">        return instant.atOffset(ZoneOffset.UTC);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

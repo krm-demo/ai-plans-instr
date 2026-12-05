@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UnknownAuditEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model.events</a> &gt; <span class="el_source">UnknownAuditEvent.java</span></div><h1>UnknownAuditEvent.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model.events;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import com.fasterxml.jackson.annotation.JsonCreator;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.std.StdSerializer;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * An event whose {@code __eventType__} is not registered with the mapper: written by a newer
+ * build, or by a library this service does not have on its classpath. It keeps the original
+ * JSON object (field order, nulls and nested values included) and writes it back unchanged,
+ * so saving the execution does not lose it.
+ *
+ * &lt;p&gt;It does not change the status or the derived properties. A worker that finds one should
+ * leave the execution to a worker that knows it: see {@link PlanExecution#hasUnknownEvents()}.
+ *
+ * &lt;p&gt;Written by {@link Serializer}, not {@code @JsonValue}: Jackson 3 wraps a polymorphic
+ * {@code @JsonValue} in a type array ({@code [&quot;UnknownAuditEvent&quot;, {...}]}).
+ *
+ * @param raw the original JSON object, including {@code __eventType__}
+ */
+@JsonSerialize(using = UnknownAuditEvent.Serializer.class)
+public record UnknownAuditEvent(Map&lt;String, Object&gt; raw) implements AuditEvent {
+
+<span class="nc" id="L33">    public UnknownAuditEvent {</span>
+        // LinkedHashMap rather than Map.copyOf: keeps field order and allows null values
+<span class="nc" id="L35">        raw = Collections.unmodifiableMap(new LinkedHashMap&lt;&gt;(raw));</span>
+<span class="nc" id="L36">    }</span>
+
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+    static UnknownAuditEvent fromJson(Map&lt;String, Object&gt; raw) {
+<span class="nc" id="L40">        return new UnknownAuditEvent(raw);</span>
+    }
+
+    /** Writes {@link #raw()} as it is; it already holds {@code __eventType__}, so no type id is added. */
+    public static final class Serializer extends StdSerializer&lt;UnknownAuditEvent&gt; {
+
+        public Serializer() {
+<span class="nc" id="L47">            super(UnknownAuditEvent.class);</span>
+<span class="nc" id="L48">        }</span>
+
+        @Override
+        public void serialize(UnknownAuditEvent value, JsonGenerator gen, SerializationContext ctxt) {
+<span class="nc" id="L52">            gen.writePOJO(value.raw());</span>
+<span class="nc" id="L53">        }</span>
+
+        @Override
+        public void serializeWithType(UnknownAuditEvent value, JsonGenerator gen, SerializationContext ctxt,
+                                      TypeSerializer typeSer) {
+<span class="nc" id="L58">            serialize(value, gen, ctxt);</span>
+<span class="nc" id="L59">        }</span>
+    }
+
+    @Override
+    public String eventType() {
+<span class="nc" id="L64">        return String.valueOf(raw.get(TYPE_PROPERTY));</span>
+    }
+
+    /** Not interpreted; {@code null} (it stays in {@link #raw()} as it was). */
+    @Override
+    public Timeline timeline() {
+<span class="nc" id="L70">        return null;</span>
+    }
+
+    /** Unchanged: an unknown event is written back as it was read. */
+    @Override
+    public UnknownAuditEvent withTimeline(Timeline timeline) {
+<span class="nc" id="L76">        return this;</span>
+    }
+
+    /** Unknown to this build; {@code null}, so the status is left unchanged. */
+    @Override
+    public AuditStatus status() {
+<span class="nc" id="L82">        return null;</span>
+    }
+
+    @Override
+    public PlanExecution derive(PlanExecution input) {
+<span class="nc" id="L87">        return input;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

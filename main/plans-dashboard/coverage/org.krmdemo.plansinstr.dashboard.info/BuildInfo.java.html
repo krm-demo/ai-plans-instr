@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BuildInfo.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.info</a> &gt; <span class="el_source">BuildInfo.java</span></div><h1>BuildInfo.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.info;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.Properties;
+
+/**
+ * Where the running sse-app comes from: the repository, the commit, the workflow run that built it.
+ *
+ * &lt;p&gt;Read from {@value #RESOURCE}, which th-tool renders from the template
+ * {@code plans-dashboard/src/build/build-info.properties} in {@code dashboard-deploy.yml}. A jar built without it
+ * (on a laptop, in the tests) is a {@link #local local build}.
+ *
+ * @param repo          {@code krm-demo/ai-plans-instr}
+ * @param serverUrl     {@code https://github.com}
+ * @param refType       {@code branch} or {@code tag}
+ * @param ref           the branch or the tag the commit was built from
+ * @param sha           the full commit hash; empty for a local build
+ * @param commitTime    when the commit was made; may be {@code null}
+ * @param commitSubject the first line of the commit message
+ * @param commitAuthor  who made the commit
+ * @param workflow      the GitHub Actions workflow that built it
+ * @param runId         its run id (for the link)
+ * @param runNumber     its run number (what people say: &quot;run #42&quot;)
+ * @param runAttempt    the attempt of that run
+ * @param actor         who started the run
+ * @param runner        the runner's OS, architecture and host
+ * @param builtAt       when the build-info was rendered; may be {@code null}
+ * @param builtWith     the tool that rendered it
+ */
+<span class="fc" id="L38">public record BuildInfo(</span>
+        String repo, String serverUrl, String refType, String ref, String sha,
+        Instant commitTime, String commitSubject, String commitAuthor,
+        String workflow, String runId, String runNumber, String runAttempt, String actor,
+        String runner, Instant builtAt, String builtWith) {
+
+    /** Where th-tool's output lands in the jar. */
+    public static final String RESOURCE = &quot;/META-INF/plans-dashboard/build-info.properties&quot;;
+
+    /** The repository this sse-app lives in. */
+    public static final String DEFAULT_REPO = &quot;krm-demo/ai-plans-instr&quot;;
+
+    /** The build-info of this jar, or a local build when there is none. */
+    public static BuildInfo fromClasspath(Instant fallbackBuiltAt) {
+<span class="fc" id="L52">        try (InputStream in = BuildInfo.class.getResourceAsStream(RESOURCE)) {</span>
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">            if (in == null) {</span>
+<span class="fc" id="L54">                return local(fallbackBuiltAt);</span>
+            }
+<span class="nc" id="L56">            Properties p = new Properties();</span>
+<span class="nc" id="L57">            p.load(new InputStreamReader(in, StandardCharsets.UTF_8));</span>
+<span class="nc" id="L58">            return fromProperties(p, fallbackBuiltAt);</span>
+<span class="pc bpc" id="L59" title="1 of 2 branches missed.">        } catch (IOException e) {</span>
+<span class="nc" id="L60">            return local(fallbackBuiltAt);</span>
+        }
+    }
+
+    /** From the rendered properties. */
+    public static BuildInfo fromProperties(Properties p, Instant fallbackBuiltAt) {
+<span class="fc" id="L66">        Instant builtAt = instant(p.getProperty(&quot;built-at&quot;));</span>
+<span class="fc" id="L67">        return new BuildInfo(</span>
+<span class="fc" id="L68">                text(p, &quot;repo&quot;, DEFAULT_REPO),</span>
+<span class="fc" id="L69">                text(p, &quot;server-url&quot;, &quot;https://github.com&quot;),</span>
+<span class="fc" id="L70">                text(p, &quot;ref-type&quot;, &quot;branch&quot;),</span>
+<span class="fc" id="L71">                text(p, &quot;ref&quot;, &quot;local&quot;),</span>
+<span class="fc" id="L72">                text(p, &quot;sha&quot;, &quot;&quot;),</span>
+<span class="fc" id="L73">                instant(p.getProperty(&quot;commit-time&quot;)),</span>
+<span class="fc" id="L74">                text(p, &quot;commit-subject&quot;, &quot;&quot;),</span>
+<span class="fc" id="L75">                text(p, &quot;commit-author&quot;, &quot;&quot;),</span>
+<span class="fc" id="L76">                text(p, &quot;workflow&quot;, &quot;&quot;),</span>
+<span class="fc" id="L77">                text(p, &quot;run-id&quot;, &quot;&quot;),</span>
+<span class="fc" id="L78">                text(p, &quot;run-number&quot;, &quot;&quot;),</span>
+<span class="fc" id="L79">                text(p, &quot;run-attempt&quot;, &quot;&quot;),</span>
+<span class="fc" id="L80">                text(p, &quot;actor&quot;, &quot;&quot;),</span>
+<span class="fc" id="L81">                text(p, &quot;runner&quot;, &quot;&quot;),</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">                builtAt != null ? builtAt : fallbackBuiltAt,</span>
+<span class="fc" id="L83">                text(p, &quot;built-with&quot;, &quot;&quot;));</span>
+    }
+
+    /** A jar built without a build-info: on a laptop or in the tests. */
+    public static BuildInfo local(Instant builtAt) {
+<span class="fc" id="L88">        return new BuildInfo(DEFAULT_REPO, &quot;https://github.com&quot;, &quot;branch&quot;, &quot;local&quot;, &quot;&quot;, null, &quot;&quot;, &quot;&quot;,</span>
+                &quot;&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;, builtAt, &quot;Maven, no build-info&quot;);
+    }
+
+    /** Built by a workflow, with a commit. */
+    public boolean isCi() {
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        return !sha.isEmpty();</span>
+    }
+
+    /** Built from a tag ({@code v1.2.0}), not from a branch. */
+    public boolean isTag() {
+<span class="fc" id="L99">        return &quot;tag&quot;.equals(refType);</span>
+    }
+
+    /** What identifies the build: two pages with different ids show different versions. */
+    public String id() {
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        return isCi() ? sha + &quot;/&quot; + runId + &quot;/&quot; + runAttempt : &quot;local&quot;;</span>
+    }
+
+    /** The first 7 characters of the commit hash. */
+    public String shortSha() {
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">        return sha.length() &gt; 7 ? sha.substring(0, 7) : sha;</span>
+    }
+
+    /** {@code ai-plans-instr}. */
+    public String repoName() {
+<span class="fc" id="L114">        int slash = repo.indexOf('/');</span>
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">        return slash &lt; 0 ? repo : repo.substring(slash + 1);</span>
+    }
+
+    public String repoUrl() {
+<span class="fc" id="L119">        return serverUrl + &quot;/&quot; + repo;</span>
+    }
+
+    /** The branch or the tag on GitHub. */
+    public String refUrl() {
+<span class="fc bfc" id="L124" title="All 2 branches covered.">        return isTag() ? repoUrl() + &quot;/releases/tag/&quot; + ref : repoUrl() + &quot;/tree/&quot; + ref;</span>
+    }
+
+    /** The commit on GitHub; the repository for a local build. */
+    public String commitUrl() {
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        return isCi() ? repoUrl() + &quot;/commit/&quot; + sha : repoUrl();</span>
+    }
+
+    /** The workflow run on GitHub; empty for a local build. */
+    public String runUrl() {
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        return runId.isEmpty() ? &quot;&quot; : repoUrl() + &quot;/actions/runs/&quot; + runId</span>
+<span class="pc bpc" id="L135" title="1 of 4 branches missed.">                + (runAttempt.isEmpty() || &quot;1&quot;.equals(runAttempt) ? &quot;&quot; : &quot;/attempts/&quot; + runAttempt);</span>
+    }
+
+    /** The source tree of the dashboard module at this commit. */
+    public String moduleUrl() {
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        return repoUrl() + &quot;/tree/&quot; + (isCi() ? sha : &quot;main&quot;) + &quot;/plans-dashboard&quot;;</span>
+    }
+
+    private static String text(Properties p, String key, String fallback) {
+<span class="fc" id="L144">        String v = p.getProperty(key);</span>
+<span class="pc bpc" id="L145" title="1 of 4 branches missed.">        return v == null || v.isBlank() ? fallback : v.strip();</span>
+    }
+
+    /** ISO-8601 with or without an offset or zone; a time without a zone is UTC. {@code null} when unreadable. */
+    static Instant instant(String s) {
+<span class="fc bfc" id="L150" title="All 4 branches covered.">        if (s == null || s.isBlank()) {</span>
+<span class="fc" id="L151">            return null;</span>
+        }
+<span class="fc" id="L153">        String v = s.strip();</span>
+        try {
+<span class="fc" id="L155">            return Instant.parse(v);</span>
+<span class="fc" id="L156">        } catch (RuntimeException ignored) {</span>
+            // the next form
+        }
+        try {
+<span class="nc" id="L160">            return OffsetDateTime.parse(v).toInstant();</span>
+<span class="fc" id="L161">        } catch (RuntimeException ignored) {</span>
+            // the next form
+        }
+        try {
+<span class="fc" id="L165">            return ZonedDateTime.parse(v).toInstant();</span>
+<span class="fc" id="L166">        } catch (RuntimeException ignored) {</span>
+            // the next form
+        }
+        try {
+<span class="fc" id="L170">            return LocalDateTime.parse(v).toInstant(ZoneOffset.UTC);</span>
+<span class="fc" id="L171">        } catch (RuntimeException ignored) {</span>
+<span class="fc" id="L172">            return null;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

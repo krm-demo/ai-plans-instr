@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlanJdbcClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.persistence.jdbc</a> &gt; <span class="el_source">PlanJdbcClient.java</span></div><h1>PlanJdbcClient.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.persistence.jdbc;
+
+import org.krmdemo.plansinstr.core.model.PlanInstructions;
+import org.krmdemo.plansinstr.core.model.PlanSearchCriteria;
+import org.krmdemo.plansinstr.core.model.enums.PlanType;
+import org.krmdemo.plansinstr.core.persistence.PlanNotFoundException;
+import org.krmdemo.plansinstr.core.persistence.UuidV7Generator;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * All persistence of {@link PlanInstructions}: the table {@code plan_instructions} holds one
+ * {@link VersionedEntity} per plan, with the plan as its JSONB payload.
+ *
+ * &lt;p&gt;{@code planId}, {@code createdAt}, {@code updatedAt} and {@code version} of a plan are the
+ * envelope's {@code id}, creation time, {@code lastUpdatedAt} and {@code version}. They are not
+ * stored inside the payload; a plan gets them from the envelope when it is read.
+ */
+@Repository
+public class PlanJdbcClient {
+
+    private final VersionedEntityJdbcClient&lt;PlanInstructions&gt; entities;
+
+<span class="nc" id="L35">    public PlanJdbcClient(JdbcClient jdbc, JsonMapper json, Clock clock) {</span>
+<span class="nc" id="L36">        this.entities = new VersionedEntityJdbcClient&lt;&gt;(jdbc, json, clock, &quot;plan_instructions&quot;,</span>
+                PlanInstructions.class);
+<span class="nc" id="L38">    }</span>
+
+    /** Loads a plan by primary key. */
+    public Optional&lt;PlanInstructions&gt; load(UUID planId) {
+<span class="nc" id="L42">        return entities.findById(planId).map(PlanJdbcClient::toPlan);</span>
+    }
+
+    /**
+     * Creates the plan when {@code version} is null, otherwise updates it.
+     *
+     * @param reason why the plan is written; stored as {@code last_updated_reason}
+     * @return the stored state, including generated id, timestamps and the new version
+     * @throws IllegalArgumentException when creating with a planId, or updating without one
+     * @throws PlanNotFoundException when updating a plan that does not exist
+     * @throws OptimisticLockingFailureException when the stored version differs from the
+     *         one supplied
+     */
+    public PlanInstructions save(PlanInstructions plan, String reason) {
+<span class="nc bnc" id="L56" title="All 2 branches missed.">        return plan.version() == null ? insert(plan, reason) : update(plan, reason);</span>
+    }
+
+    private PlanInstructions insert(PlanInstructions plan, String reason) {
+<span class="nc bnc" id="L60" title="All 2 branches missed.">        if (plan.planId() != null) {</span>
+<span class="nc" id="L61">            throw new IllegalArgumentException(&quot;planId is generated; it must be null when creating a plan&quot;);</span>
+        }
+<span class="nc" id="L63">        return toPlan(entities.insert(payloadOf(plan), reason));</span>
+    }
+
+    private PlanInstructions update(PlanInstructions plan, String reason) {
+<span class="nc bnc" id="L67" title="All 2 branches missed.">        if (plan.planId() == null) {</span>
+<span class="nc" id="L68">            throw new IllegalArgumentException(&quot;planId is required when version is set&quot;);</span>
+        }
+        try {
+<span class="nc" id="L71">            return toPlan(entities.update(plan.planId(), Math.toIntExact(plan.version()), payloadOf(plan),</span>
+<span class="nc" id="L72">                    reason, Map.of()));</span>
+<span class="nc" id="L73">        } catch (OptimisticLockingFailureException e) {</span>
+<span class="nc bnc" id="L74" title="All 2 branches missed.">            if (entities.findById(plan.planId()).isEmpty()) {</span>
+<span class="nc" id="L75">                throw new PlanNotFoundException(plan.planId());</span>
+            }
+<span class="nc" id="L77">            throw e;</span>
+        }
+    }
+
+    /** Finds the most recently updated non-cancelled plan of a user for a plan type. */
+    public Optional&lt;PlanInstructions&gt; lookup(String userId, PlanType planType) {
+<span class="nc" id="L83">        return entities.find(&quot;&quot;&quot;</span>
+                        WHERE payload -&gt;&gt; 'userId' = :userId
+                          AND payload -&gt;&gt; 'planType' = :planType
+                          AND payload -&gt;&gt; 'planStatus' &lt;&gt; 'CANCELLED'
+                        ORDER BY last_updated_at DESC
+                        LIMIT 1&quot;&quot;&quot;,
+<span class="nc" id="L89">                        Map.of(&quot;userId&quot;, userId, &quot;planType&quot;, planType.name()))</span>
+<span class="nc" id="L90">                .stream()</span>
+<span class="nc" id="L91">                .findFirst()</span>
+<span class="nc" id="L92">                .map(PlanJdbcClient::toPlan);</span>
+    }
+
+    /** Returns one page of plans matching all supplied criteria, newest first. */
+    public List&lt;PlanInstructions&gt; search(PlanSearchCriteria c) {
+<span class="nc" id="L97">        StringBuilder sql = new StringBuilder(&quot;WHERE 1 = 1&quot;);</span>
+<span class="nc" id="L98">        Map&lt;String, Object&gt; p = new HashMap&lt;&gt;();</span>
+
+<span class="nc bnc" id="L100" title="All 2 branches missed.">        if (c.userId() != null) {</span>
+<span class="nc" id="L101">            sql.append(&quot; AND payload -&gt;&gt; 'userId' = :userId&quot;);</span>
+<span class="nc" id="L102">            p.put(&quot;userId&quot;, c.userId());</span>
+        }
+<span class="nc bnc" id="L104" title="All 2 branches missed.">        if (!c.planTypes().isEmpty()) {</span>
+<span class="nc" id="L105">            sql.append(&quot; AND payload -&gt;&gt; 'planType' IN (:planTypes)&quot;);</span>
+<span class="nc" id="L106">            p.put(&quot;planTypes&quot;, c.planTypes().stream().map(Enum::name).toList());</span>
+        }
+<span class="nc bnc" id="L108" title="All 2 branches missed.">        if (!c.planStatuses().isEmpty()) {</span>
+<span class="nc" id="L109">            sql.append(&quot; AND payload -&gt;&gt; 'planStatus' IN (:planStatuses)&quot;);</span>
+<span class="nc" id="L110">            p.put(&quot;planStatuses&quot;, c.planStatuses().stream().map(Enum::name).toList());</span>
+        }
+<span class="nc bnc" id="L112" title="All 2 branches missed.">        if (c.currency() != null) {</span>
+<span class="nc" id="L113">            sql.append(&quot; AND payload -&gt;&gt; 'currency' = :currency&quot;);</span>
+<span class="nc" id="L114">            p.put(&quot;currency&quot;, c.currency().getCurrencyCode());</span>
+        }
+<span class="nc bnc" id="L116" title="All 2 branches missed.">        if (c.ddaAccNum() != null) {</span>
+<span class="nc" id="L117">            sql.append(&quot; AND payload -&gt; 'ddaAccInfo' -&gt;&gt; 'ddaAccNum' = :ddaAccNum&quot;);</span>
+<span class="nc" id="L118">            p.put(&quot;ddaAccNum&quot;, c.ddaAccNum());</span>
+        }
+<span class="nc bnc" id="L120" title="All 2 branches missed.">        if (c.invAccNum() != null) {</span>
+<span class="nc" id="L121">            sql.append(&quot; AND payload -&gt; 'invAccInfo' -&gt;&gt; 'invAccNum' = :invAccNum&quot;);</span>
+<span class="nc" id="L122">            p.put(&quot;invAccNum&quot;, c.invAccNum());</span>
+        }
+        // The creation time is inside the UUIDv7 id, so a range of creation times is a range of ids.
+<span class="nc bnc" id="L125" title="All 2 branches missed.">        if (c.createdFrom() != null) {</span>
+<span class="nc" id="L126">            sql.append(&quot; AND id &gt;= :createdFromId&quot;);</span>
+<span class="nc" id="L127">            p.put(&quot;createdFromId&quot;, firstIdOf(c.createdFrom()));</span>
+        }
+<span class="nc bnc" id="L129" title="All 2 branches missed.">        if (c.createdTo() != null) {</span>
+<span class="nc" id="L130">            sql.append(&quot; AND id &lt; :createdToId&quot;);</span>
+<span class="nc" id="L131">            p.put(&quot;createdToId&quot;, firstIdOf(c.createdTo()));</span>
+        }
+        // for the same reason this is newest-first by creation time
+<span class="nc" id="L134">        sql.append(&quot; ORDER BY id DESC LIMIT :limit OFFSET :offset&quot;);</span>
+<span class="nc" id="L135">        p.put(&quot;limit&quot;, c.limit());</span>
+<span class="nc" id="L136">        p.put(&quot;offset&quot;, c.offset());</span>
+
+<span class="nc" id="L138">        return entities.find(sql.toString(), p).stream().map(PlanJdbcClient::toPlan).toList();</span>
+    }
+
+    private static UUID firstIdOf(LocalDateTime utc) {
+<span class="nc" id="L142">        return UuidV7Generator.firstOf(utc.toInstant(ZoneOffset.UTC).toEpochMilli());</span>
+    }
+
+    /** The plan as it is stored: without the fields that the envelope carries. */
+    private static PlanInstructions payloadOf(PlanInstructions p) {
+<span class="nc" id="L147">        return p.toBuilder().planId(null).createdAt(null).updatedAt(null).version(null).build();</span>
+    }
+
+    /** The stored plan with the envelope's fields; the timestamps are UTC. */
+    private static PlanInstructions toPlan(VersionedEntity&lt;PlanInstructions&gt; entity) {
+<span class="nc" id="L152">        PlanInstructions p = entity.payload();</span>
+<span class="nc" id="L153">        return p.toBuilder()</span>
+<span class="nc" id="L154">                .planId(entity.id())</span>
+<span class="nc" id="L155">                .createdAt(LocalDateTime.ofInstant(entity.createdAt(), ZoneOffset.UTC))</span>
+<span class="nc" id="L156">                .updatedAt(LocalDateTime.ofInstant(entity.lastUpdatedAt(), ZoneOffset.UTC))</span>
+<span class="nc" id="L157">                .version((long) entity.version())</span>
+<span class="nc" id="L158">                .build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

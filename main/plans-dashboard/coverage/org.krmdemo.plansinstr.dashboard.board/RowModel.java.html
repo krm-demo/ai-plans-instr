@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RowModel.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.board</a> &gt; <span class="el_source">RowModel.java</span></div><h1>RowModel.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.board;
+
+import java.util.Map;
+
+/**
+ * What the page binds for one execution, computed in Java so the page's script only copies
+ * values into placeholders:
+ * &lt;ul&gt;
+ *   &lt;li&gt;{@code text}: element {@code [data-text=k]} inside the row gets {@code text[k]} as its text;&lt;/li&gt;
+ *   &lt;li&gt;{@code vars}: the row gets the CSS custom property {@code --k}; a {@code null} removes it and
+ *       sets the attribute {@code data-no-k}, so CSS can hide what is not known yet.&lt;/li&gt;
+ * &lt;/ul&gt;
+ * Positions are computed by CSS from these numbers (for example
+ * {@code left: calc((var(--x) - var(--min)) / var(--range) * 100%)}).
+ *
+ * @param key    the row's key in every view: the execution id
+ * @param lane   the Time-Line lane: the plan id
+ * @param status the audit status, as the row's {@code data-status}
+ * @param phase  the phase, as the row's {@code data-phase}
+ * @param text   texts by placeholder name
+ * @param vars   numbers by CSS property name (without {@code --})
+ */
+<span class="fc" id="L23">public record RowModel(String key, String lane, String status, String phase,</span>
+                       Map&lt;String, String&gt; text, Map&lt;String, Double&gt; vars) {
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

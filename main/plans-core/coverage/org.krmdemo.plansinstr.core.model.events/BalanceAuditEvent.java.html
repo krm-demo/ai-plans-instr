@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BalanceAuditEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model.events</a> &gt; <span class="el_source">BalanceAuditEvent.java</span></div><h1>BalanceAuditEvent.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model.events;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
+import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import lombok.Builder;
+import lombok.With;
+import com.fasterxml.jackson.annotation.JsonTypeName;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Objects;
+
+/**
+ * The DDA's current balance &lt;i&gt;x&lt;/i&gt;, and the split it decides: {@code LOW_BALANCE} when &lt;i&gt;x&lt;/i&gt; &amp;lt; &lt;i&gt;T&lt;/i&gt;,
+ * {@code HIGH_BALANCE} when &lt;i&gt;x&lt;/i&gt; ≥ &lt;i&gt;T&lt;/i&gt; ({@code T = thresholdMax} of the execution's plan, for now). Derives
+ * {@code balance}. Produced by {@code BalanceRetriever}, right after check one.
+ *
+ * &lt;p&gt;When the balance cannot be fetched, or the plan has no threshold to split on, the event carries the failure of
+ * check one ({@code CHECK_ONE_FAILED} / {@code CHECK_ONE_TIMEOUT}).
+ *
+ * @param balance the balance fetched; {@code null} when the fetch failed
+ */
+@JsonTypeName(&quot;BALANCE&quot;)
+@Builder(toBuilder = true)
+public record BalanceAuditEvent(@With Timeline timeline, AuditStatus status, BigDecimal balance, String error)
+        implements DataAuditEvent {
+
+<span class="nc" id="L29">    public BalanceAuditEvent {</span>
+<span class="nc" id="L30">        Objects.requireNonNull(timeline, &quot;timeline&quot;);</span>
+<span class="nc" id="L31">        Objects.requireNonNull(status, &quot;status&quot;);</span>
+<span class="nc bnc" id="L32" title="All 2 branches missed.">        if (status.carriesData()) {</span>
+<span class="nc" id="L33">            Objects.requireNonNull(balance, &quot;balance&quot;);</span>
+        }
+<span class="nc" id="L35">    }</span>
+
+    /** The balance fetched for {@code input} (in {@code CHECK_ONE_PASSED}), split on the plan's threshold. */
+    public static BalanceAuditEvent fetched(Instant at, PlanExecution input, BigDecimal balance) {
+<span class="nc" id="L39">        ThresholdsInfo thresholds = input.planInstr().thresholdInfo();</span>
+<span class="nc bnc" id="L40" title="All 2 branches missed.">        BigDecimal threshold = thresholds == null ? null : thresholds.thresholdMax();</span>
+<span class="nc bnc" id="L41" title="All 2 branches missed.">        if (threshold == null) {</span>
+<span class="nc" id="L42">            return new BalanceAuditEvent(Timeline.at(at), input.auditStatus().failure(false), balance,</span>
+                    &quot;no threshold: cannot tell a low balance from a high one&quot;);
+        }
+<span class="nc" id="L45">        return new BalanceAuditEvent(Timeline.at(at), AuditStatus.balance(balance.subtract(threshold)), balance, null);</span>
+    }
+
+    /** The failure of the checkpoint {@code from} belongs to (check one, after {@code CHECK_ONE_PASSED}). */
+    public static BalanceAuditEvent failed(Instant at, AuditStatus from, Throwable cause) {
+<span class="nc" id="L50">        return new BalanceAuditEvent(Timeline.at(at), from.failure(Failures.isTimeout(cause)), null,</span>
+<span class="nc" id="L51">                String.valueOf(cause));</span>
+    }
+
+    @Override
+    public PlanExecution derive(PlanExecution input) {
+<span class="nc" id="L56">        return input.withBalance(balance);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

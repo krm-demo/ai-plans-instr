@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlanFrequency.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model</a> &gt; <span class="el_source">PlanFrequency.java</span></div><h1>PlanFrequency.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model;
+
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * How often a plan runs, and in which {@link TimeSlot} of the day: a required part of {@link PlanInstructions}.
+ * It gives {@link PlanExecution#scheduledAt()} when a plan is scheduled ({@link #first}) and when an execution
+ * completes and the plan is rescheduled ({@link #next}); the execution itself does not use it.
+ *
+ * &lt;p&gt;A simplification of the real frequencies (which also pick concrete days of week and first and last days) for
+ * the demo; all in UTC:
+ * &lt;table&gt;
+ *   &lt;caption&gt;The frequencies&lt;/caption&gt;
+ *   &lt;tr&gt;&lt;th&gt;JSON {@code kind}&lt;/th&gt;&lt;th&gt;parameters&lt;/th&gt;&lt;th&gt;runs&lt;/th&gt;&lt;/tr&gt;
+ *   &lt;tr&gt;&lt;td&gt;{@code ONE_TIME}&lt;/td&gt;&lt;td&gt;{@code timeSlot}&lt;/td&gt;&lt;td&gt;once: not rescheduled after it completes&lt;/td&gt;&lt;/tr&gt;
+ *   &lt;tr&gt;&lt;td&gt;{@code EVERY_TIME_SLOT}&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;in every slot: every two hours&lt;/td&gt;&lt;/tr&gt;
+ *   &lt;tr&gt;&lt;td&gt;{@code DAILY}&lt;/td&gt;&lt;td&gt;{@code timeSlot}&lt;/td&gt;&lt;td&gt;every day&lt;/td&gt;&lt;/tr&gt;
+ *   &lt;tr&gt;&lt;td&gt;{@code WEEKLY}&lt;/td&gt;&lt;td&gt;{@code dayOfWeek}, {@code timeSlot}&lt;/td&gt;&lt;td&gt;every {@code dayOfWeek}&lt;/td&gt;&lt;/tr&gt;
+ *   &lt;tr&gt;&lt;td&gt;{@code MONTHLY}&lt;/td&gt;&lt;td&gt;{@code dayOfMonth}, {@code timeSlot}&lt;/td&gt;&lt;td&gt;every {@code dayOfMonth}&lt;/td&gt;&lt;/tr&gt;
+ *   &lt;tr&gt;&lt;td&gt;{@code TWICE_A_MONTH}&lt;/td&gt;&lt;td&gt;{@code firstDay}, {@code secondDay}, {@code timeSlot}&lt;/td&gt;
+ *       &lt;td&gt;every {@code firstDay} and {@code secondDay}&lt;/td&gt;&lt;/tr&gt;
+ * &lt;/table&gt;
+ * A day of month that a month does not have (the 31st in April) means its last day.
+ *
+ * &lt;p&gt;&lt;b&gt;The rule.&lt;/b&gt; A run is due in the first matching slot that begins after a given instant, at a random
+ * fraction of it: after {@code now} for the first run ({@link #first}); after both the completed execution's
+ * {@code scheduledAt} and the moment it completed for the next run ({@link #next}), so an execution that completes
+ * late does not schedule its successor into the past.
+ *
+ * &lt;p&gt;JSON: {@code {&quot;kind&quot;:&quot;WEEKLY&quot;,&quot;dayOfWeek&quot;:&quot;MONDAY&quot;,&quot;timeSlot&quot;:5}}; the kinds are listed in {@link JsonSubTypes}
+ * below, so a mapper needs no registration. Never rename a {@link JsonTypeName}: plan instructions are stored with
+ * it. The domain:
+ * &lt;a href=&quot;https://github.com/krm-demo/ai-plans-instr/blob/main/plans-core/docs/domain.md&quot;&gt;plans-core/docs/domain.md&lt;/a&gt;
+ * §5.
+ */
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = PlanFrequency.KIND_PROPERTY)
+@JsonSubTypes({
+        @JsonSubTypes.Type(PlanFrequency.OneTime.class),
+        @JsonSubTypes.Type(PlanFrequency.EveryTimeSlot.class),
+        @JsonSubTypes.Type(PlanFrequency.Daily.class),
+        @JsonSubTypes.Type(PlanFrequency.Weekly.class),
+        @JsonSubTypes.Type(PlanFrequency.Monthly.class),
+        @JsonSubTypes.Type(PlanFrequency.TwiceAMonth.class)})
+public sealed interface PlanFrequency {
+
+    /** The JSON property that names the kind of frequency. */
+    String KIND_PROPERTY = &quot;kind&quot;;
+
+    /** At most this many days ahead are searched for a matching date (every frequency matches within a year). */
+    int MAX_DAYS_AHEAD = 366;
+
+    /** {@link EveryTimeSlot}: every two hours. */
+<span class="fc" id="L63">    PlanFrequency EVERY_TIME_SLOT = new EveryTimeSlot();</span>
+
+    /** Once, in slot {@code timeSlot}. */
+    static PlanFrequency oneTime(int timeSlot) {
+<span class="fc" id="L67">        return new OneTime(TimeSlot.of(timeSlot));</span>
+    }
+
+    /** Every day, in slot {@code timeSlot}. */
+    static PlanFrequency daily(int timeSlot) {
+<span class="fc" id="L72">        return new Daily(TimeSlot.of(timeSlot));</span>
+    }
+
+    /** Every week on {@code dayOfWeek}, in slot {@code timeSlot}. */
+    static PlanFrequency weekly(DayOfWeek dayOfWeek, int timeSlot) {
+<span class="fc" id="L77">        return new Weekly(dayOfWeek, TimeSlot.of(timeSlot));</span>
+    }
+
+    /** Every month on {@code dayOfMonth} ({@code 1..31}; past a month's end, its last day), in slot {@code timeSlot}. */
+    static PlanFrequency monthly(int dayOfMonth, int timeSlot) {
+<span class="fc" id="L82">        return new Monthly(dayOfMonth, TimeSlot.of(timeSlot));</span>
+    }
+
+    /** Twice a month on {@code firstDay} and {@code secondDay} ({@code 1..31}, first before second), in {@code timeSlot}. */
+    static PlanFrequency twiceAMonth(int firstDay, int secondDay, int timeSlot) {
+<span class="fc" id="L87">        return new TwiceAMonth(firstDay, secondDay, TimeSlot.of(timeSlot));</span>
+    }
+
+    /** The begin of the first matching slot that begins after {@code after}. */
+    Instant firstSlotBeginAfter(Instant after);
+
+    /** Whether the plan is rescheduled after an execution completes ({@code false} only for {@link OneTime}). */
+    default boolean recurs() {
+<span class="fc" id="L95">        return true;</span>
+    }
+
+    /**
+     * {@code scheduledAt} of the first execution of a plan: in the first matching slot that begins after
+     * {@code now}, at {@code fraction} of it.
+     */
+    default Instant first(Instant now, double fraction) {
+<span class="fc" id="L103">        return at(firstSlotBeginAfter(Objects.requireNonNull(now, &quot;now&quot;)), fraction);</span>
+    }
+
+    /**
+     * {@code scheduledAt} of the next execution, when the one due at {@code scheduledAt} completed at
+     * {@code completedAt}: in the first matching slot that begins after both, at {@code fraction} of it; empty for
+     * {@link OneTime}.
+     */
+    default Optional&lt;Instant&gt; next(Instant scheduledAt, Instant completedAt, double fraction) {
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        if (!recurs()) {</span>
+<span class="fc" id="L113">            return Optional.empty();</span>
+        }
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        Instant after = completedAt.isAfter(scheduledAt) ? completedAt : scheduledAt;</span>
+<span class="fc" id="L116">        return Optional.of(at(firstSlotBeginAfter(after), fraction));</span>
+    }
+
+    private static Instant at(Instant slotBegin, double fraction) {
+<span class="fc" id="L120">        return TimeSlot.of(slotBegin).at(slotBegin.atZone(ZoneOffset.UTC).toLocalDate(), fraction);</span>
+    }
+
+    /** {@code dayOfMonth}, or the last day of {@code date}'s month if the month is shorter. */
+    private static int clampedDay(LocalDate date, int dayOfMonth) {
+<span class="fc" id="L125">        return Math.min(dayOfMonth, date.lengthOfMonth());</span>
+    }
+
+    private static int requireDayOfMonth(String name, int day) {
+<span class="fc bfc" id="L129" title="All 4 branches covered.">        if (day &lt; 1 || day &gt; 31) {</span>
+<span class="fc" id="L130">            throw new IllegalArgumentException(name + &quot; must be 1..31: &quot; + day);</span>
+        }
+<span class="fc" id="L132">        return day;</span>
+    }
+
+    /** A frequency that runs in one slot of the day on the dates it {@linkplain #matches matches}. */
+    sealed interface InTimeSlot extends PlanFrequency permits OneTime, Daily, Weekly, Monthly, TwiceAMonth {
+
+        /** The slot of the day the runs are due in. */
+        TimeSlot timeSlot();
+
+        /** Whether a run may be due on {@code date}. */
+        boolean matches(LocalDate date);
+
+        @Override
+        default Instant firstSlotBeginAfter(Instant after) {
+<span class="fc" id="L146">            LocalDate from = after.atZone(ZoneOffset.UTC).toLocalDate();</span>
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">            for (int day = 0; day &lt;= MAX_DAYS_AHEAD; day++) {</span>
+<span class="fc" id="L148">                LocalDate date = from.plusDays(day);</span>
+<span class="fc" id="L149">                Instant begin = timeSlot().begin(date);</span>
+<span class="fc bfc" id="L150" title="All 4 branches covered.">                if (begin.isAfter(after) &amp;&amp; matches(date)) {</span>
+<span class="fc" id="L151">                    return begin;</span>
+                }
+            }
+<span class="nc" id="L154">            throw new IllegalStateException(this + &quot; matches no date within &quot; + MAX_DAYS_AHEAD + &quot; days after &quot; + after);</span>
+        }
+    }
+
+    /**
+     * Once: the plan is not rescheduled after its execution completes.
+     * JSON {@code {&quot;kind&quot;:&quot;ONE_TIME&quot;,&quot;timeSlot&quot;:5}}.
+     *
+     * @param timeSlot the slot the only run is due in
+     */
+    @Builder(toBuilder = true)
+    @JsonTypeName(&quot;ONE_TIME&quot;)
+    record OneTime(TimeSlot timeSlot) implements InTimeSlot {
+<span class="fc" id="L167">        public OneTime {</span>
+<span class="fc" id="L168">            Objects.requireNonNull(timeSlot, &quot;timeSlot&quot;);</span>
+<span class="fc" id="L169">        }</span>
+
+        @Override
+        public boolean matches(LocalDate date) {
+<span class="fc" id="L173">            return true;</span>
+        }
+
+        @Override
+        public boolean recurs() {
+<span class="fc" id="L178">            return false;</span>
+        }
+    }
+
+    /** Every two hours: in the next slot, whichever it is. JSON {@code {&quot;kind&quot;:&quot;EVERY_TIME_SLOT&quot;}}. */
+    @JsonTypeName(&quot;EVERY_TIME_SLOT&quot;)
+<span class="fc" id="L184">    record EveryTimeSlot() implements PlanFrequency {</span>
+        @Override
+        public Instant firstSlotBeginAfter(Instant after) {
+<span class="fc" id="L187">            LocalDate date = after.atZone(ZoneOffset.UTC).toLocalDate();</span>
+<span class="fc" id="L188">            return TimeSlot.of(after).begin(date).plus(TimeSlot.LENGTH);</span>
+        }
+    }
+
+    /**
+     * Every day. JSON {@code {&quot;kind&quot;:&quot;DAILY&quot;,&quot;timeSlot&quot;:5}}.
+     *
+     * @param timeSlot the slot the runs are due in
+     */
+    @Builder(toBuilder = true)
+    @JsonTypeName(&quot;DAILY&quot;)
+    record Daily(TimeSlot timeSlot) implements InTimeSlot {
+<span class="fc" id="L200">        public Daily {</span>
+<span class="fc" id="L201">            Objects.requireNonNull(timeSlot, &quot;timeSlot&quot;);</span>
+<span class="fc" id="L202">        }</span>
+
+        @Override
+        public boolean matches(LocalDate date) {
+<span class="fc" id="L206">            return true;</span>
+        }
+    }
+
+    /**
+     * Every week on {@code dayOfWeek}. JSON {@code {&quot;kind&quot;:&quot;WEEKLY&quot;,&quot;dayOfWeek&quot;:&quot;MONDAY&quot;,&quot;timeSlot&quot;:5}}.
+     *
+     * @param dayOfWeek the day of the runs
+     * @param timeSlot  the slot the runs are due in
+     */
+    @Builder(toBuilder = true)
+    @JsonTypeName(&quot;WEEKLY&quot;)
+    record Weekly(DayOfWeek dayOfWeek, TimeSlot timeSlot) implements InTimeSlot {
+<span class="fc" id="L219">        public Weekly {</span>
+<span class="fc" id="L220">            Objects.requireNonNull(dayOfWeek, &quot;dayOfWeek&quot;);</span>
+<span class="fc" id="L221">            Objects.requireNonNull(timeSlot, &quot;timeSlot&quot;);</span>
+<span class="fc" id="L222">        }</span>
+
+        @Override
+        public boolean matches(LocalDate date) {
+<span class="fc bfc" id="L226" title="All 2 branches covered.">            return date.getDayOfWeek() == dayOfWeek;</span>
+        }
+    }
+
+    /**
+     * Every month on {@code dayOfMonth}. JSON {@code {&quot;kind&quot;:&quot;MONTHLY&quot;,&quot;dayOfMonth&quot;:15,&quot;timeSlot&quot;:5}}.
+     *
+     * @param dayOfMonth {@code 1..31}; in a month that does not have it, the month's last day
+     * @param timeSlot   the slot the runs are due in
+     */
+    @Builder(toBuilder = true)
+    @JsonTypeName(&quot;MONTHLY&quot;)
+    record Monthly(int dayOfMonth, TimeSlot timeSlot) implements InTimeSlot {
+<span class="fc" id="L239">        public Monthly {</span>
+<span class="fc" id="L240">            requireDayOfMonth(&quot;dayOfMonth&quot;, dayOfMonth);</span>
+<span class="fc" id="L241">            Objects.requireNonNull(timeSlot, &quot;timeSlot&quot;);</span>
+<span class="fc" id="L242">        }</span>
+
+        @Override
+        public boolean matches(LocalDate date) {
+<span class="fc bfc" id="L246" title="All 2 branches covered.">            return date.getDayOfMonth() == clampedDay(date, dayOfMonth);</span>
+        }
+    }
+
+    /**
+     * Twice a month, on {@code firstDay} and {@code secondDay}.
+     * JSON {@code {&quot;kind&quot;:&quot;TWICE_A_MONTH&quot;,&quot;firstDay&quot;:1,&quot;secondDay&quot;:15,&quot;timeSlot&quot;:5}}.
+     *
+     * @param firstDay  {@code 1..30}; in a month that does not have it, the month's last day
+     * @param secondDay {@code firstDay + 1 .. 31}; in a month that does not have it, the month's last day
+     * @param timeSlot  the slot the runs are due in
+     */
+    @Builder(toBuilder = true)
+    @JsonTypeName(&quot;TWICE_A_MONTH&quot;)
+    record TwiceAMonth(int firstDay, int secondDay, TimeSlot timeSlot) implements InTimeSlot {
+<span class="fc" id="L261">        public TwiceAMonth {</span>
+<span class="fc" id="L262">            requireDayOfMonth(&quot;firstDay&quot;, firstDay);</span>
+<span class="fc" id="L263">            requireDayOfMonth(&quot;secondDay&quot;, secondDay);</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">            if (firstDay &gt;= secondDay) {</span>
+<span class="fc" id="L265">                throw new IllegalArgumentException(&quot;firstDay must be before secondDay: &quot; + firstDay + &quot;, &quot; + secondDay);</span>
+            }
+<span class="fc" id="L267">            Objects.requireNonNull(timeSlot, &quot;timeSlot&quot;);</span>
+<span class="fc" id="L268">        }</span>
+
+        @Override
+        public boolean matches(LocalDate date) {
+<span class="fc" id="L272">            int day = date.getDayOfMonth();</span>
+<span class="pc bpc" id="L273" title="1 of 4 branches missed.">            return day == clampedDay(date, firstDay) || day == clampedDay(date, secondDay);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

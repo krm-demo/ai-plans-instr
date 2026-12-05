@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CheckAuditEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-core</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.core.model.events</a> &gt; <span class="el_source">CheckAuditEvent.java</span></div><h1>CheckAuditEvent.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.core.model.events;
+
+import org.krmdemo.plansinstr.core.model.PlanExecution;
+
+/**
+ * The event of a check retriever: a business validation that fetches nothing. It passes (the saga moves on), or it
+ * fails or times out, and the saga grounds out in the check's failure status (⏚ on the state chart).
+ */
+public sealed interface CheckAuditEvent extends AuditEvent
+        permits CheckOneAuditEvent, CheckLowAuditEvent, CheckHighAuditEvent {
+
+    /** Why the check failed; {@code null} when it passed. */
+    String error();
+
+    /** A check derives nothing. */
+    @Override
+    default PlanExecution derive(PlanExecution input) {
+<span class="nc" id="L18">        return input;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

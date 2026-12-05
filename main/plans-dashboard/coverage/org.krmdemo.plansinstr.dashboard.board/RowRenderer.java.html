@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RowRenderer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.board</a> &gt; <span class="el_source">RowRenderer.java</span></div><h1>RowRenderer.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.board;
+
+import org.krmdemo.plansinstr.core.model.TimeSlot;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionPhase;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionView;
+import org.krmdemo.plansinstr.dashboard.model.ExecutionView.Delay;
+
+import java.math.BigDecimal;
+import java.text.NumberFormat;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Currency;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Turns an {@link ExecutionView} into the {@link RowModel} the page binds. All formatting
+ * happens here, in Java.
+ *
+ * &lt;p&gt;Times on the Time-Line are seconds since {@code origin}, so the numbers stay small.
+ * Waits go into fixed slots ({@value #THROTTLE_SLOTS} throttle, {@value #RETRY_SLOTS} retry),
+ * because the page has one placeholder per slot; extra waits of a kind are not drawn (the
+ * retry count still counts them).
+ */
+public final class RowRenderer {
+
+    /** Throttle waits drawn per execution. */
+    public static final int THROTTLE_SLOTS = 2;
+    /** Retry waits drawn per execution. */
+    public static final int RETRY_SLOTS = 3;
+
+<span class="fc" id="L36">    private static final DateTimeFormatter HMS = DateTimeFormatter.ofPattern(&quot;HH:mm:ss&quot;);</span>
+<span class="fc" id="L37">    private static final DateTimeFormatter DAY_HM = DateTimeFormatter.ofPattern(&quot;EEE d MMM, HH:mm&quot;, Locale.US);</span>
+
+    private final ZoneId zone;
+    private final Instant origin;
+
+<span class="fc" id="L42">    public RowRenderer(ZoneId zone, Instant origin) {</span>
+<span class="fc" id="L43">        this.zone = zone;</span>
+<span class="fc" id="L44">        this.origin = origin;</span>
+<span class="fc" id="L45">    }</span>
+
+    /** Seconds since the origin: the Time-Line's coordinate. */
+    public double seconds(Instant at) {
+<span class="fc" id="L49">        return Duration.between(origin, at).toMillis() / 1000.0;</span>
+    }
+
+    /** A clock text: &quot;Tue 1 Dec, 09:15&quot;. */
+    public String clockText(Instant at) {
+<span class="fc" id="L54">        return DAY_HM.format(at.atZone(zone));</span>
+    }
+
+    /** A time of day: &quot;09:15:30&quot;. */
+    public String timeText(Instant at) {
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        return at == null ? &quot;&quot; : HMS.format(at.atZone(zone));</span>
+    }
+
+    /** An amount in a currency: &quot;$12,500.00&quot;; empty for {@code null}. */
+    public static String money(BigDecimal amount, Currency currency) {
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (amount == null) {</span>
+<span class="fc" id="L65">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L67">        NumberFormat format = NumberFormat.getCurrencyInstance(Locale.US);</span>
+<span class="fc" id="L68">        format.setCurrency(currency);</span>
+<span class="fc" id="L69">        return format.format(amount);</span>
+    }
+
+    /** A duration: &quot;45s&quot;, &quot;3m 05s&quot;, &quot;1h 02m&quot;. */
+    public static String duration(Duration d) {
+<span class="fc" id="L74">        long s = d.toSeconds();</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        if (s &lt; 60) {</span>
+<span class="fc" id="L76">            return s + &quot;s&quot;;</span>
+        }
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (s &lt; 3600) {</span>
+<span class="fc" id="L79">            return &quot;%dm %02ds&quot;.formatted(s / 60, s % 60);</span>
+        }
+<span class="fc" id="L81">        return &quot;%dh %02dm&quot;.formatted(s / 3600, (s % 3600) / 60);</span>
+    }
+
+    /**
+     * How far into its {@link TimeSlot} an execution is due: {@code +47:12} (minutes and seconds; a slot is two hours,
+     * so up to {@code +119:59}).
+     */
+    public static String slotOffset(Instant scheduledAt) {
+<span class="fc" id="L89">        long s = TimeSlot.offsetOf(scheduledAt).toSeconds();</span>
+<span class="fc" id="L90">        return &quot;+%02d:%02d&quot;.formatted(s / 60, s % 60);</span>
+    }
+
+    /** The tooltip of the time slot: {@code slot #7: 14:00–16:00 UTC · due 14:47:12 UTC (+47:12)}. */
+    static String slotTip(Instant scheduledAt) {
+<span class="fc" id="L95">        TimeSlot slot = TimeSlot.of(scheduledAt);</span>
+<span class="fc" id="L96">        java.time.LocalTime begin = java.time.LocalTime.MIDNIGHT.plus(TimeSlot.LENGTH.multipliedBy(slot.index()));</span>
+<span class="fc" id="L97">        return &quot;slot %s: %s–%s UTC · due %s UTC (%s)&quot;.formatted(slot, begin, begin.plus(TimeSlot.LENGTH),</span>
+<span class="fc" id="L98">                HMS.withZone(java.time.ZoneOffset.UTC).format(scheduledAt), slotOffset(scheduledAt));</span>
+    }
+
+    public RowModel render(ExecutionView v) {
+<span class="fc" id="L102">        Currency cur = v.plan().currency();</span>
+<span class="fc" id="L103">        ExecutionView.Amounts a = v.amounts();</span>
+<span class="fc" id="L104">        ExecutionPhase phase = v.phase();</span>
+
+<span class="fc" id="L106">        Map&lt;String, String&gt; text = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L107">        text.put(&quot;plan&quot;, v.plan().title());</span>
+<span class="fc" id="L108">        text.put(&quot;planName&quot;, v.plan().name());</span>
+<span class="fc" id="L109">        text.put(&quot;planRoute&quot;, v.plan().accounts());</span>
+<span class="fc" id="L110">        text.put(&quot;slot&quot;, TimeSlot.label(v.scheduledAt()));</span>
+<span class="fc" id="L111">        text.put(&quot;slotOffset&quot;, slotOffset(v.scheduledAt()));</span>
+<span class="fc" id="L112">        text.put(&quot;slotTip&quot;, slotTip(v.scheduledAt()));</span>
+<span class="fc" id="L113">        text.put(&quot;status&quot;, v.auditStatus().name());</span>
+<span class="fc" id="L114">        text.put(&quot;phase&quot;, phase.label());</span>
+<span class="fc" id="L115">        text.put(&quot;scheduled&quot;, timeText(v.scheduledAt()));</span>
+<span class="fc" id="L116">        text.put(&quot;started&quot;, timeText(v.startedAt()));</span>
+<span class="fc" id="L117">        text.put(&quot;retries&quot;, Integer.toString(v.retries()));</span>
+<span class="fc" id="L118">        text.put(&quot;totalSwept&quot;, money(a.totalSwept(), cur));</span>
+<span class="fc" id="L119">        text.put(&quot;x&quot;, money(a.currentBalance(), cur));</span>
+<span class="fc" id="L120">        text.put(&quot;a&quot;, money(a.sweptInMax(), cur));</span>
+<span class="fc" id="L121">        text.put(&quot;l&quot;, money(a.sweptOutMax(), cur));</span>
+<span class="fc" id="L122">        text.put(&quot;band&quot;, band(v.plan(), cur));</span>
+<span class="fc bfc" id="L123" title="All 3 branches covered.">        text.put(&quot;duration&quot;, switch (phase) {</span>
+<span class="fc" id="L124">            case TO_BE_EXECUTED -&gt; &quot;due &quot; + timeText(v.scheduledAt());</span>
+<span class="fc" id="L125">            case BEING_EXECUTED -&gt; &quot;running&quot;;</span>
+<span class="fc" id="L126">            case EXECUTED -&gt; duration(v.durationAt(v.finishedAt()));</span>
+        });
+        // the Main view has its own column for the scheduled time: no &quot;due …&quot; there
+<span class="fc bfc" id="L129" title="All 3 branches covered.">        text.put(&quot;took&quot;, switch (phase) {</span>
+<span class="fc" id="L130">            case TO_BE_EXECUTED -&gt; &quot;waiting&quot;;</span>
+<span class="fc" id="L131">            case BEING_EXECUTED -&gt; &quot;running&quot;;</span>
+<span class="fc" id="L132">            case EXECUTED -&gt; duration(v.durationAt(v.finishedAt()));</span>
+        });
+<span class="fc" id="L134">        text.put(&quot;scaleTip&quot;, scaleTip(text));</span>
+
+<span class="fc" id="L136">        Map&lt;String, Double&gt; vars = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L137">        vars.put(&quot;x&quot;, number(a.currentBalance()));</span>
+<span class="fc" id="L138">        vars.put(&quot;a&quot;, number(a.sweptInMax()));</span>
+<span class="fc" id="L139">        vars.put(&quot;l&quot;, number(a.sweptOutMax()));</span>
+<span class="fc" id="L140">        vars.put(&quot;tmin&quot;, number(v.plan().thresholdMin()));</span>
+<span class="fc" id="L141">        vars.put(&quot;tmax&quot;, number(v.plan().thresholdMax()));</span>
+<span class="fc" id="L142">        vars.put(&quot;due&quot;, seconds(v.scheduledAt()));</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        vars.put(&quot;s&quot;, v.startedAt() == null ? null : seconds(v.startedAt()));</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        vars.put(&quot;e&quot;, v.finishedAt() == null ? null : seconds(v.finishedAt()));</span>
+<span class="fc" id="L145">        slots(vars, &quot;t&quot;, THROTTLE_SLOTS, v.delays(), Delay.Kind.THROTTLE);</span>
+<span class="fc" id="L146">        slots(vars, &quot;r&quot;, RETRY_SLOTS, v.delays(), Delay.Kind.RETRY);</span>
+
+<span class="fc" id="L148">        return new RowModel(v.executionId().toString(), v.plan().planId().toString(),</span>
+<span class="fc" id="L149">                v.auditStatus().name(), phase.name(), text, vars);</span>
+    }
+
+    private void slots(Map&lt;String, Double&gt; vars, String prefix, int count, List&lt;Delay&gt; delays, Delay.Kind kind) {
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        List&lt;Delay&gt; ofKind = delays.stream().filter(d -&gt; d.kind() == kind).toList();</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">            Delay d = i &lt; ofKind.size() ? ofKind.get(i) : null;</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">            vars.put(prefix + i + &quot;s&quot;, d == null ? null : seconds(d.from()));</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">            vars.put(prefix + i + &quot;e&quot;, d == null ? null : seconds(d.to()));</span>
+        }
+<span class="fc" id="L159">    }</span>
+
+    /** The hover text of an Amount-Scale track: every amount of the row with its name. */
+    private static String scaleTip(Map&lt;String, String&gt; text) {
+<span class="fc" id="L163">        StringBuilder tip = new StringBuilder();</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        for (String[] kv : new String[][]{{&quot;x&quot;, &quot;balance x&quot;}, {&quot;a&quot;, &quot;swept-in max A&quot;}, {&quot;l&quot;, &quot;swept-out max L&quot;},</span>
+                {&quot;band&quot;, &quot;threshold band&quot;}, {&quot;totalSwept&quot;, &quot;total swept&quot;}}) {
+<span class="fc" id="L166">            String value = text.get(kv[0]);</span>
+<span class="pc bpc" id="L167" title="1 of 4 branches missed.">            if (value != null &amp;&amp; !value.isEmpty()) {</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">                tip.append(tip.isEmpty() ? &quot;&quot; : &quot;\n&quot;).append(kv[1]).append(&quot;: &quot;).append(value);</span>
+            }
+        }
+<span class="fc" id="L171">        return tip.toString();</span>
+    }
+
+    /** A short amount for an axis: &quot;$0&quot;, &quot;$2.5k&quot;, &quot;−$5k&quot;, &quot;$1.2M&quot;. */
+    public static String compactMoney(double amount, Currency currency) {
+<span class="fc" id="L176">        double abs = Math.abs(amount);</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        String number = abs &gt;= 1_000_000 ? trim(abs / 1_000_000) + &quot;M&quot;</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">                : abs &gt;= 1_000 ? trim(abs / 1_000) + &quot;k&quot;</span>
+<span class="fc" id="L179">                : trim(abs);</span>
+<span class="pc bpc" id="L180" title="1 of 4 branches missed.">        return (amount &lt; 0 &amp;&amp; !number.equals(&quot;0&quot;) ? &quot;\u2212&quot; : &quot;&quot;) + currency.getSymbol(Locale.US) + number;</span>
+    }
+
+    private static String trim(double v) {
+<span class="fc" id="L184">        return BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();</span>
+    }
+
+    private static String band(ExecutionView.PlanRef plan, Currency cur) {
+<span class="pc bpc" id="L188" title="1 of 4 branches missed.">        if (plan.thresholdMin() == null &amp;&amp; plan.thresholdMax() == null) {</span>
+<span class="nc" id="L189">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L191">        return money(plan.thresholdMin(), cur) + &quot; … &quot; + money(plan.thresholdMax(), cur);</span>
+    }
+
+    private static Double number(BigDecimal amount) {
+<span class="fc bfc" id="L195" title="All 2 branches covered.">        return amount == null ? null : amount.doubleValue();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

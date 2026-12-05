@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TimeRange.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-dashboard</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.dashboard.web</a> &gt; <span class="el_source">TimeRange.java</span></div><h1>TimeRange.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.dashboard.web;
+
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Locale;
+
+/**
+ * Which AuditEvents the page is about: from {@code now - duration} to now, with the right end open (live).
+ * Chosen by {@code ?range=hour|day|week|month}; {@link #DEFAULT} without it.
+ *
+ * &lt;p&gt;For now the page only says which range it is about; filtering the executions by their AuditEvents comes with
+ * the reactive pipeline.
+ */
+<span class="fc" id="L14">public enum TimeRange {</span>
+
+<span class="fc" id="L16">    HOUR(&quot;last hour&quot;, Duration.ofHours(1)),</span>
+<span class="fc" id="L17">    DAY(&quot;last day&quot;, Duration.ofDays(1)),</span>
+<span class="fc" id="L18">    WEEK(&quot;last week&quot;, Duration.ofDays(7)),</span>
+<span class="fc" id="L19">    MONTH(&quot;last month&quot;, Duration.ofDays(30));</span>
+
+    /** The range of a page without {@code ?range=}. */
+<span class="fc" id="L22">    public static final TimeRange DEFAULT = DAY;</span>
+
+    private final String label;
+    private final Duration duration;
+
+<span class="fc" id="L27">    TimeRange(String label, Duration duration) {</span>
+<span class="fc" id="L28">        this.label = label;</span>
+<span class="fc" id="L29">        this.duration = duration;</span>
+<span class="fc" id="L30">    }</span>
+
+    /** {@code hour}, {@code day}, {@code week}, {@code month}: the value of {@code ?range=}. */
+    public String id() {
+<span class="fc" id="L34">        return name().toLowerCase(Locale.ROOT);</span>
+    }
+
+    public String label() {
+<span class="fc" id="L38">        return label;</span>
+    }
+
+    public Duration duration() {
+<span class="fc" id="L42">        return duration;</span>
+    }
+
+    /** The name of the clock text with this range's left end: {@code fromDay}. */
+    public String textKey() {
+<span class="fc" id="L47">        return &quot;from&quot; + name().charAt(0) + id().substring(1);</span>
+    }
+
+    /** The range named in {@code ?range=} (any case); {@link #DEFAULT} for a missing or unknown one. */
+    public static TimeRange parse(String id) {
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        if (id == null) {</span>
+<span class="fc" id="L53">            return DEFAULT;</span>
+        }
+<span class="fc" id="L55">        return Arrays.stream(values()).filter(r -&gt; r.id().equalsIgnoreCase(id.strip())).findFirst().orElse(DEFAULT);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

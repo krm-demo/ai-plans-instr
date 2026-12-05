@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SweepSagaProperties.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-exec</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.exec</a> &gt; <span class="el_source">SweepSagaProperties.java</span></div><h1>SweepSagaProperties.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.exec;
+
+import java.time.Duration;
+import java.util.Objects;
+
+/**
+ * Settings of the poller and pipeline (stage settings are on {@link SweepSagaStage}).
+ *
+ * @param batchSize     rows claimed per poll round
+ * @param pollInterval  wait after a round that found nothing
+ * @param lease         how long a claimed execution stays invisible to other pollers; every
+ *                      checkpoint extends it. Must be longer than the slowest stage.
+ * @param maxExecutions executions run at the same time by one pipeline
+ * @param errorBackoff  wait after a failed claim before the next round
+ */
+public record SweepSagaProperties(
+        int batchSize,
+        Duration pollInterval,
+        Duration lease,
+        int maxExecutions,
+        Duration errorBackoff) {
+
+<span class="fc" id="L23">    public SweepSagaProperties {</span>
+<span class="pc bpc" id="L24" title="2 of 4 branches missed.">        if (batchSize &lt; 1 || maxExecutions &lt; 1) {</span>
+<span class="nc" id="L25">            throw new IllegalArgumentException(&quot;batchSize and maxExecutions must be at least 1&quot;);</span>
+        }
+<span class="fc" id="L27">        Objects.requireNonNull(pollInterval, &quot;pollInterval&quot;);</span>
+<span class="fc" id="L28">        Objects.requireNonNull(lease, &quot;lease&quot;);</span>
+<span class="fc" id="L29">        Objects.requireNonNull(errorBackoff, &quot;errorBackoff&quot;);</span>
+<span class="fc" id="L30">    }</span>
+
+    public static SweepSagaProperties defaults() {
+<span class="nc" id="L33">        return new SweepSagaProperties(50, Duration.ofMillis(500), Duration.ofMinutes(5), 16, Duration.ofSeconds(5));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

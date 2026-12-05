@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MigrationFunctions.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">plans-lambda</a> &gt; <a href="index.source.html" class="el_package">org.krmdemo.plansinstr.lambda</a> &gt; <span class="el_source">MigrationFunctions.java</span></div><h1>MigrationFunctions.java</h1><pre class="source lang-java linenums">package org.krmdemo.plansinstr.lambda;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.output.MigrateResult;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import javax.sql.DataSource;
+import java.util.Map;
+import java.util.function.Function;
+
+@Configuration
+<span class="nc" id="L13">public class MigrationFunctions {</span>
+
+    /**
+     * Applies the SQL files in {@code db/migration}. The release workflow invokes this Lambda
+     * after every deploy; the other Lambdas never run migrations.
+     */
+    @Bean
+    public Function&lt;Map&lt;String, Object&gt;, String&gt; migrateDatabase(DataSource dataSource) {
+<span class="nc" id="L21">        return ignored -&gt; {</span>
+<span class="nc" id="L22">            MigrateResult result = Flyway.configure()</span>
+<span class="nc" id="L23">                    .dataSource(dataSource)</span>
+<span class="nc" id="L24">                    .locations(&quot;classpath:db/migration&quot;)</span>
+<span class="nc" id="L25">                    .load()</span>
+<span class="nc" id="L26">                    .migrate();</span>
+<span class="nc" id="L27">            return &quot;Applied &quot; + result.migrationsExecuted + &quot; migration(s), schema version &quot;</span>
+                    + result.targetSchemaVersion;
+        };
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>
