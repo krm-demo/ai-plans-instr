@@ -23,8 +23,8 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * The PlanExecutions dashboard: one page ({@code GET /}) with four live views, driven by
- * Server-Sent Events ({@code GET /events}). For now a hollow mock feeds it.
+ * The PlanExecutions dashboard: one page ({@code GET /sse-live-page}) with four live views, driven by
+ * Server-Sent Events ({@code GET /sse-live-page/events}). For now a hollow mock feeds it.
  */
 @SpringBootApplication
 @EnableConfigurationProperties(DashboardProperties.class)
@@ -57,7 +57,7 @@ public class PlansDashboardApplication {
         return new PageInfo(build, runtime, props.zone());
     }
 
-    /** The SSE connections of this sse-app ({@code GET /events}), and their status ({@code POST /}). */
+    /** The SSE connections of this sse-app ({@code GET /sse-live-page/events}), and their status ({@code POST /sse-live-page}). */
     @Bean
     SseSessions sseSessions() {
         return new SseSessions(java.time.Clock.systemUTC());

@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The events of the SSE stream ({@code GET /events}). The SSE event name is {@link #eventName()};
+ * The events of the SSE stream ({@code GET /sse-live-page/events}). The SSE event name is {@link #eventName()};
  * the data is the record as JSON.
  *
  * <p>Every event fixes part of the page completely, so the last one received wins:
@@ -25,7 +25,7 @@ public sealed interface DashboardEvent {
      * The whole board, sent first on every connection (also after a reconnect), so a page that
      * joins late is correct at once. Rows not in it are removed by the page.
      *
-     * @param session the id of the SSE session this snapshot opens ({@code POST /} with {@code session=<id>} gives
+     * @param session the id of the SSE session this snapshot opens ({@code POST /sse-live-page} with {@code session=<id>} gives
      *                its status); {@code null} in the board's own snapshot, set per connection
      */
     record Snapshot(Clock clock, Summary summary, List<Execution> rows, String session) implements DashboardEvent {

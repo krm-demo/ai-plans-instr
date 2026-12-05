@@ -15,10 +15,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
- * The SSE sessions of this sse-app: one per connection to {@code GET /events}, from its first event to its end.
+ * The SSE sessions of this sse-app: one per connection to {@code GET /sse-live-page/events}, from its first event to its end.
  *
  * <p>Each session gets an id when it opens; the page receives it in its first event (the {@code snapshot}) and shows
- * it in its footer. {@code POST /} with {@code session=<id>} returns the session's status as JSON. A closed session
+ * it in its footer. {@code POST /sse-live-page} with {@code session=<id>} returns the session's status as JSON. A closed session
  * stays known for {@link #RETAIN}, so its status can still be asked for after a reconnect.
  *
  * <p>Later, the same id is where a page will change its own session (how often the clock ticks, which events it
@@ -128,7 +128,7 @@ public final class SseSessions {
             return closedAt == null;
         }
 
-        /** The status, as {@code POST /} returns it. */
+        /** The status, as {@code POST /sse-live-page} returns it. */
         public Map<String, Object> status() {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", id);

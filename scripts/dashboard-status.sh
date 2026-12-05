@@ -4,8 +4,8 @@
 #
 #   scripts/dashboard-status.sh                 build, health and the endpoints, one line each (method, path, purpose)
 #   scripts/dashboard-status.sh --raw           the whole /actuator/mappings as JSON (pipe it into jq yourself)
-#   scripts/dashboard-status.sh --session <id>  POST / for one SSE session: since when, events sent, the last one
-#                                               (the id is in the page's footer, or in the first event of /events)
+#   scripts/dashboard-status.sh --session <id>  POST /sse-live-page for one SSE session: since when, events sent, the last one
+#                                               (the id is in the page's footer, or in the first event of /sse-live-page/events)
 #   scripts/dashboard-status.sh --session new   opens an SSE connection for a few seconds, then asks for its status
 #
 # Exit code 1 when the page does not answer. Needs curl and jq. DASHBOARD_URL=http://localhost:8080/ for a local app.
@@ -14,11 +14,12 @@ source "$(dirname "$0")/dashboard-lib.sh"
 
 # What each endpoint is for: the mappings tell the method, the path and the media type, not the purpose.
 # Keys are "METHOD path" where one path has several methods, else the path alone.
-# Keep in step with DashboardController and application.yml (management.endpoints.web.exposure).
+# Keep in step with SseLivePageController and application.yml (management.endpoints.web.exposure).
 HELP='{
-  "GET /":                     "the live page (sse-live-page); ?range=hour|day|week|month picks the range, #main|#scale|#timeline|#chart the view",
-  "POST /":                    "the status of one SSE session as JSON: session=<id> (query or form); 400 without it, 404 unknown",
-  "/events":                   "Server-Sent Events of the page: a snapshot first, then clock, execution and summary events",
+  "/":                         "a redirect to /sse-live-page (with the query)",
+  "GET /sse-live-page":        "the live page; ?range=hour|day|week|month picks the range, #main|#scale|#timeline|#chart the view",
+  "POST /sse-live-page":       "the status of one SSE session as JSON: session=<id> (query or form); 400 without it, 404 unknown",
+  "/sse-live-page/events":     "Server-Sent Events of the page: a snapshot first, then clock, execution and summary events",
   "/info":                     "build-info and runtime-info of the app, uptime, SSE clients, links (the footer of the page)",
   "/actuator":                 "the links to the actuator endpoints below",
   "/actuator/health":          "UP or DOWN (liveness, readiness)",
@@ -72,12 +73,12 @@ case "${1:-}" in
       # never ends by itself); curl then exits with 28 (timeout), which is expected, hence `|| true`. sed prints only
       # the session id of a matching data: line. When the connection ends the server closes the session, so the status
       # below shows it closed ("open": false, "closedBy": "cancel").
-      id=$(curl -sN --max-time 4 "${DASHBOARD_URL%/}/events" 2>/dev/null \
+      id=$(curl -sN --max-time 4 "${DASHBOARD_URL%/}/sse-live-page/events" 2>/dev/null \
              | sed -n 's/^data:.*"session":"\([0-9a-f-]*\)".*/\1/p' | head -1) || true
       [ -n "$id" ] || fail "no SSE session: is the dashboard up? (scripts/dashboard-wake-up.sh --status)"
       say "a new SSE session for 4 seconds: $id"
     fi
-    curl -sS --max-time 10 -X POST "${DASHBOARD_URL%/}/" --data-urlencode "session=$id" \
+    curl -sS --max-time 10 -X POST "${DASHBOARD_URL%/}/sse-live-page" --data-urlencode "session=$id" \
       | jq '.session // .' ;;
   -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) fail "unknown option $1 (see --help)" ;;

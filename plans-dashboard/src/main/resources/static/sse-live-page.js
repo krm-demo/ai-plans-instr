@@ -119,13 +119,13 @@ for (const a of document.querySelectorAll('a[data-keep-hash]')) {
 }
 
 // The SSE session of this page: its id comes with the snapshot; the footer shows its numbers (sent with every clock
-// event) and how to ask the sse-app for its status: POST / with session=<id>.
+// event) and how to ask the sse-app for its status: POST /sse-live-page with session=<id>.
 function session(id) {
   if (!id || !footer) return;
   footer.dataset.session = id;
   for (const el of footer.querySelectorAll('[data-sse]')) el.hidden = false;
   const curl = footer.querySelector('[data-session-curl]');
-  if (curl) curl.textContent = `curl -s -X POST '${location.origin}/?session=${id}' | jq`;
+  if (curl) curl.textContent = `curl -s -X POST '${location.origin}${document.body.dataset.page}?session=${id}' | jq`;
 }
 
 function snapshot(s) {
@@ -148,7 +148,7 @@ function connection(state) {
   conn.textContent = state;
 }
 
-const source = new EventSource('events');
+const source = new EventSource(document.body.dataset.events);
 source.onopen = () => connection('live');
 source.onerror = () => { connection('reconnecting'); if (fresh?.dataset.fresh === 'ok') fresh.dataset.fresh = 'unknown'; };
 source.addEventListener('snapshot', e => snapshot(JSON.parse(e.data)));

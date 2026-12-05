@@ -29,18 +29,25 @@ import java.util.Map;
 import java.util.List;
 
 /**
- * The page and its event stream.
+ * The sse-live-page and its event stream. The page is named as its template, CSS and JS, and everything of it
+ * lives under its own path, so more dashboards can share the sub-domain later.
  * <ul>
- *   <li>{@code GET /}: the live page, rendered by Thymeleaf with all four views and empty placeholders; the URL
- *       fragment ({@code #scale}) picks the view, in the browser alone;</li>
- *   <li>{@code GET /events}: Server-Sent Events, a {@code snapshot} first, then the changes;</li>
+ *   <li>{@code GET /sse-live-page}: the live page, rendered by Thymeleaf with all four views and empty placeholders;
+ *       the URL fragment ({@code #scale}) picks the view, in the browser alone;</li>
+ *   <li>{@code GET /sse-live-page/events}: Server-Sent Events, a {@code snapshot} first, then the changes;</li>
+ *   <li>{@code POST /sse-live-page} with {@code session=<id>}: the status of one SSE session, with the same
+ *       build-info and runtime-info, as JSON;</li>
  *   <li>{@code GET /info}: the build-info and runtime-info of the app, as JSON;</li>
- *   <li>{@code POST /} with {@code session=<id>}: the status of one SSE session, with the same build-info and
- *       runtime-info, as JSON.</li>
+ *   <li>{@code GET /}: a redirect to the page (with the query, such as {@code ?range=week}).</li>
  * </ul>
  */
 @Controller
-public class DashboardController {
+public class SseLivePageController {
+
+    /** The page. */
+    public static final String PAGE = "/sse-live-page";
+    /** Its event stream. */
+    public static final String EVENTS = PAGE + "/events";
 
     /** A comment line this often, so proxies keep a quiet stream open. */
     static final Duration HEARTBEAT = Duration.ofSeconds(15);
@@ -55,7 +62,7 @@ public class DashboardController {
 
     private final SseSessions sessions;
 
-    public DashboardController(ExecutionBoard board, DashboardProperties props, PageInfo pageInfo,
+    public SseLivePageController(ExecutionBoard board, DashboardProperties props, PageInfo pageInfo,
                                SseSessions sessions) {
         this.board = board;
         this.props = props;
@@ -66,12 +73,22 @@ public class DashboardController {
     /** The Time-Line's grid: a line every five minutes of the clock. */
     static final Duration TIME_LINE_GRID = Duration.ofMinutes(5);
 
+    /** The root leads to the page, with the query (the fragment stays in the browser, which keeps it). */
     @GetMapping("/")
+    public ResponseEntity<Void> root(ServerWebExchange exchange) {
+        String query = exchange.getRequest().getURI().getRawQuery();
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(java.net.URI.create(query == null ? PAGE : PAGE + "?" + query)).build();
+    }
+
+    @GetMapping(PAGE)
     public String page(@RequestParam(name = "range", required = false) String range, Model model) {
         TimeRange chosen = TimeRange.parse(range);
         model.addAttribute("range", chosen);
         model.addAttribute("rangeFrom", pageInfo.whenShort(board.snapshot().clock().now().minus(chosen.duration())));
         model.addAttribute("ranges", List.of(TimeRange.values()));
+        model.addAttribute("page", PAGE);
+        model.addAttribute("events", EVENTS);
         model.addAttribute("views", List.of(DashboardView.values()));
         model.addAttribute("defaultView", DashboardView.DEFAULT);
         model.addAttribute("phases", List.of(ExecutionPhase.values()));
@@ -109,14 +126,14 @@ public class DashboardController {
         return info;
     }
 
-    @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @GetMapping(path = EVENTS, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @ResponseBody
     public Flux<ServerSentEvent<Object>> events() {
         return Flux.defer(() -> {
             SseSessions.Session session = sessions.open();
             Flux<ServerSentEvent<Object>> events = board.events()
                     .map(event -> forSession(event, session))
-                    .map(DashboardController::toSse)
+                    .map(SseLivePageController::toSse)
                     .doOnNext(sse -> session.sent(sse.event()));
             Flux<ServerSentEvent<Object>> heartbeat = Flux.interval(HEARTBEAT)
                     .map(n -> ServerSentEvent.builder().comment("heartbeat").build());
@@ -125,13 +142,13 @@ public class DashboardController {
     }
 
     /**
-     * The status of one SSE session (one connection to {@code GET /events}), with the build-info and the
-     * runtime-info. {@code session} is required: the id the page shows in its footer, or the {@code session} of
-     * the first event of {@code GET /events}. As a query parameter or a form field:
-     * {@code curl -X POST 'https://plans-dashboard.krm-demo.org/?session=<id>'}.
+     * The status of one SSE session (one connection to {@code GET /sse-live-page/events}), with the build-info and
+     * the runtime-info. {@code session} is required: the id the page shows in its footer, or the {@code session} of
+     * the first event of the stream. As a query parameter or a form field:
+     * {@code curl -X POST 'https://plans-dashboard.krm-demo.org/sse-live-page?session=<id>'}.
      * Later, the same request is where a page will change its own session.
      */
-    @PostMapping(path = "/", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(path = PAGE, produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
     public Mono<ResponseEntity<Map<String, Object>>> sessionStatus(
             @RequestParam(name = "session", required = false) String query, ServerWebExchange exchange) {
@@ -150,7 +167,7 @@ public class DashboardController {
                                 "openSessions", sessions.openCount()))))
                 .defaultIfEmpty(ResponseEntity.badRequest().body(Map.<String, Object>of(
                         "error", "the parameter 'session' is required: the id the page shows in its footer, "
-                                + "or the 'session' of the first event of GET /events",
+                                + "or the 'session' of the first event of GET " + EVENTS,
                         "openSessions", sessions.openCount())));
     }
 

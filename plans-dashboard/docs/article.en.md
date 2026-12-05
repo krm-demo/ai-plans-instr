@@ -22,7 +22,7 @@ The tabs are plain links. CSS `:target` shows the view named after `#`, and Main
 
 ## 2. The events
 
-The browser opens one [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) stream, `GET /events`, and keeps it. The server is a [Spring Boot](https://spring.io/projects/spring-boot) 4 application on [WebFlux](https://docs.spring.io/spring-framework/reference/web/webflux.html); the stream is a `Flux` of [Project Reactor](https://projectreactor.io/).
+The browser opens one [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) stream, `GET /sse-live-page/events`, and keeps it. The server is a [Spring Boot](https://spring.io/projects/spring-boot) 4 application on [WebFlux](https://docs.spring.io/spring-framework/reference/web/webflux.html); the stream is a `Flux` of [Project Reactor](https://projectreactor.io/).
 
 | Event | Carries | Fixes |
 | --- | --- | --- |
