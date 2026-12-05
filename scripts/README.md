@@ -6,10 +6,12 @@ Command-line helpers of this repository.
 | --- | --- |
 | [`dashboard-wake-up.sh`](dashboard-wake-up.sh) | Is https://plans-dashboard.krm-demo.org/ up? If not, runs the workflow `dashboard-wake-up` and waits for the page. `--status` only checks; `--deploy` deploys the newest `main` instead. |
 | [`dashboard-go-sleep.sh`](dashboard-go-sleep.sh) | Runs the workflow `dashboard-go-sleep`: stops the dashboard's EC2 instance and waits until it is stopped. |
+| [`dashboard-status.sh`](dashboard-status.sh) | What the dashboard runs, its health, and every URL it serves with a line on each (from the Spring Boot actuator). Only reads; `--raw` prints `/actuator/mappings` as JSON. Needs `jq`. |
 | [`dashboard-lib.sh`](dashboard-lib.sh) | What the two share (sourced, not run). |
 
 ```
 scripts/dashboard-wake-up.sh --status     # up: https://plans-dashboard.krm-demo.org/  (build, instance, uptime)
+scripts/dashboard-status.sh               # the same, the health, and the endpoints
 scripts/dashboard-wake-up.sh              # wake it up if it sleeps
 scripts/dashboard-go-sleep.sh             # put it to sleep
 ```
@@ -45,6 +47,7 @@ After a change to the scripts or the three workflows, run these against the live
 | 2 | `scripts/dashboard-go-sleep.sh`, then `--status` | the run stops the instance; then `down: …`, exit 1 |
 | 3 | `scripts/dashboard-wake-up.sh` | wakes it; ends with `up: …` |
 | 4 | 3 twice at the same moment (after 2 again) | one run only: the second says `already under way` and watches the same run |
+| 5 | `scripts/dashboard-status.sh` | `up: …`, `health UP`, then one line per URL; no line says `(no description …)` |
 
 For 4: `scripts/dashboard-wake-up.sh & scripts/dashboard-wake-up.sh & wait`. Last passed on 4 Dec 2026 (PR #17).
 

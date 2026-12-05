@@ -65,6 +65,23 @@ class PlansDashboardApplicationTest {
     }
 
     @Test
+    void theActuatorTellsHealthInfoAndMappingsOnly() {
+        client().get().uri("/actuator/health").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.status").isEqualTo("UP");
+        client().get().uri("/actuator/info").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.java").exists();
+        String mappings = client().get().uri("/actuator/mappings").exchange()
+                .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        assertNotNull(mappings);
+        for (String path : new String[] {"\"/\"", "\"/events\"", "\"/info\"", "\"/actuator/health\""}) {
+            assertTrue(mappings.contains(path), path);
+        }
+        for (String hidden : new String[] {"/actuator/env", "/actuator/beans", "/actuator/heapdump"}) {
+            client().get().uri(hidden).exchange().expectStatus().isNotFound();
+        }
+    }
+
+    @Test
     void anUnknownPathGetsTheErrorPageWithTheFooter() {
         String html = client().get().uri("/nowhere").accept(org.springframework.http.MediaType.TEXT_HTML).exchange()
                 .expectStatus().isNotFound().expectBody(String.class).returnResult().getResponseBody();

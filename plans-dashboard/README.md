@@ -61,6 +61,7 @@ and [`scripts/dashboard-go-sleep.sh`](../scripts/dashboard-go-sleep.sh); nothing
 
 ```
 scripts/dashboard-wake-up.sh --status                  # up? (build, instance, uptime)
+scripts/dashboard-status.sh                            # what runs, health, every URL it serves
 scripts/dashboard-wake-up.sh                           # wake it up if it sleeps
 scripts/dashboard-go-sleep.sh                          # put it to sleep
 curl -N https://plans-dashboard.krm-demo.org/events    # the raw SSE stream (text/event-stream)
@@ -80,6 +81,33 @@ curl -N https://plans-dashboard.krm-demo.org/events    # the raw SSE stream (tex
   workflow renders the template `src/build/build-info.properties` (`cu.env`, `cu.rt`, `cu.now`) into the jar.
   **Runtime-info** is read at start: the JVM, the host, and the EC2 instance metadata (IMDSv2) or the ECS task
   metadata.
+
+## Endpoints
+
+All `GET`, all public (Caddy passes everything through):
+
+| Path | What |
+|---|---|
+| `/` | the live page; `?range=hour\|day\|week\|month`, the view by `#main\|#scale\|#timeline\|#chart` |
+| `/events` | Server-Sent Events of the page (below) |
+| `/info` | build-info, runtime-info, uptime, SSE clients, links: the footer as JSON |
+| `/sse-live-page.css`, `/sse-live-page.js` | static files |
+| `/actuator/health` (`/liveness`, `/readiness`) | Spring Boot Actuator: `UP` or `DOWN` |
+| `/actuator/info` | Actuator: the build from the jar, java, os |
+| `/actuator/mappings` | Actuator: every URL above, as the app itself sees it |
+
+Only these three actuator endpoints are exposed (`management.endpoints.web.exposure` in `application.yml`); `env`,
+`beans`, `heapdump` and the rest are not. No OpenAPI/Swagger: one HTML page, one SSE stream and one JSON document
+are described better by this table and the events below than by a generated spec. The list from the live app, one
+line per URL:
+
+```
+scripts/dashboard-status.sh          # with a description of each URL
+curl -s https://plans-dashboard.krm-demo.org/actuator/mappings | jq -r '
+  .contexts[].mappings.dispatcherHandlers.webHandler[]
+  | (.details.requestMappingConditions.patterns[0]? // .predicate) as $path
+  | "\($path)\t\(.details.requestMappingConditions.produces[0].mediaType? // "")"'
+```
 
 ## Events (`GET /events`)
 
