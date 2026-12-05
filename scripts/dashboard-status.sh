@@ -40,6 +40,13 @@ case "${1:-}" in
     say "  health   $health"
     say ""
     say "endpoints (from ${DASHBOARD_URL%/}/actuator/mappings):"
+    # One line per method and path. In /actuator/mappings of a WebFlux app every mapping sits under
+    # .contexts[].mappings.dispatcherHandlers.webHandler[]:
+    #   - a controller method has details.requestMappingConditions: patterns (the paths), methods (empty: any method,
+    #     shown as GET), produces (media types; the actuator's own application/vnd.* ones are left out);
+    #   - a static-file handler has no details, only a predicate such as "/**".
+    # Order: the page's own endpoints first, then the static files, then the actuator; within each, by path and method.
+    # The last line pads method and path to fixed widths (5 and 26 characters, at least one space) to make columns.
     get /actuator/mappings | jq -r --argjson help "$HELP" '
       [ .contexts[].mappings.dispatcherHandlers.webHandler[]
         | (.details.requestMappingConditions // {}) as $c
@@ -59,7 +66,12 @@ case "${1:-}" in
     id=${2:-}
     [ -n "$id" ] || fail "--session needs an id (the page's footer shows it), or 'new'"
     if [ "$id" = new ]; then
-      # a short SSE connection: its first event (the snapshot) names the session
+      # A short SSE connection: its first event (the snapshot) names the session, in a line such as
+      #   data:{"clock":…,"session":"3f2c…"}
+      # -N: no output buffering, events pass through as they come. --max-time 4 ends the connection (an SSE stream
+      # never ends by itself); curl then exits with 28 (timeout), which is expected, hence `|| true`. sed prints only
+      # the session id of a matching data: line. When the connection ends the server closes the session, so the status
+      # below shows it closed ("open": false, "closedBy": "cancel").
       id=$(curl -sN --max-time 4 "${DASHBOARD_URL%/}/events" 2>/dev/null \
              | sed -n 's/^data:.*"session":"\([0-9a-f-]*\)".*/\1/p' | head -1) || true
       [ -n "$id" ] || fail "no SSE session: is the dashboard up? (scripts/dashboard-wake-up.sh --status)"
