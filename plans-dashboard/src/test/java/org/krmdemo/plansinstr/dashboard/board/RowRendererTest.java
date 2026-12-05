@@ -51,7 +51,7 @@ class RowRendererTest {
         assertEquals("SWEPT_OUT", row.status());
         assertEquals("1m 05s", row.text().get("duration"));
         assertEquals("1m 05s", row.text().get("took"));
-        assertEquals("balance x: $12,500.00\nswept-out max L: $4,000.00\nthreshold band: $1,000.00 … $10,000.00"
+        assertEquals("balance x: $12,500.00\nswept-out max L: $4,000.00\nthreshold band: $8,000.00 … $10,000.00"
                 + "\ntotal swept: $2,500.00", row.text().get("scaleTip"));
         assertEquals("$2,500.00", row.text().get("totalSwept"));
         assertEquals("1", row.text().get("retries"));

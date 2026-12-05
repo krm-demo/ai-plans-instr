@@ -84,8 +84,8 @@ class ExecutionBoardTest {
     void theAmountScaleCoversEveryAmount() {
         board.upsert(scheduled(1, T0));
         DashboardEvent.Summary s = board.snapshot().summary();
-        assertTrue(s.vars().get("min") < 8000.0);
-        assertTrue(s.vars().get("max") > 10000.0);
+        assertTrue(s.vars().get("min") <= 8000.0);   // a round scale may end exactly at an amount
+        assertTrue(s.vars().get("max") >= 10000.0);
         assertEquals(s.vars().get("max") - s.vars().get("min"), s.vars().get("range"), 1e-9);
     }
 
