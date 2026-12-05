@@ -6,7 +6,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,74 +14,80 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PlanFrequencyTest {
 
-    /** Saturday 5 Dec 2026, slot #5 = [10:00, 12:00) New York. */
-    private static final TimeSlot SAT_5 = TimeSlot.of(LocalDate.of(2026, 12, 5), 5);
-    /** Completed inside its own slot. */
-    private static final Instant ON_TIME = SAT_5.at(0.75);
+    /** Saturday 5 Dec 2026, 10:30 UTC: due in slot #5. */
+    private static final Instant DUE = Instant.parse("2026-12-05T10:30:00Z");
+    /** Completed in the same slot. */
+    private static final Instant DONE = Instant.parse("2026-12-05T10:45:00Z");
 
-    private static TimeSlot slot(int year, int month, int day, int index) {
-        return TimeSlot.of(LocalDate.of(year, month, day), index);
+    private static Optional<Instant> slotBegin(String utc) {
+        return Optional.of(Instant.parse(utc));
+    }
+
+    private static Optional<Instant> next(PlanFrequency frequency) {
+        return frequency.next(DUE, DONE, 0);     // fraction 0: the slot's begin
     }
 
     @Test
-    @DisplayName("the next slot of every frequency, after an execution that completed in its own slot")
-    void nextSlot() {
-        assertEquals(Optional.empty(), PlanFrequency.ONE_TIME.next(SAT_5, ON_TIME));
-        assertEquals(Optional.of(slot(2026, 12, 5, 6)), PlanFrequency.EVERY_TIME_SLOT.next(SAT_5, ON_TIME));
-        assertEquals(Optional.of(slot(2026, 12, 6, 5)), PlanFrequency.DAILY.next(SAT_5, ON_TIME));
-        assertEquals(Optional.of(slot(2026, 12, 7, 5)),
-                PlanFrequency.weekly(DayOfWeek.MONDAY).next(SAT_5, ON_TIME));
-        assertEquals(Optional.of(slot(2026, 12, 12, 5)),
-                PlanFrequency.weekly(DayOfWeek.SATURDAY).next(SAT_5, ON_TIME));   // not the same day again
-        assertEquals(Optional.of(slot(2027, 1, 5, 5)), PlanFrequency.monthly(5).next(SAT_5, ON_TIME));
-        assertEquals(Optional.of(slot(2026, 12, 15, 5)), PlanFrequency.twiceAMonth(1, 15).next(SAT_5, ON_TIME));
-        assertEquals(Optional.of(slot(2027, 1, 1, 5)),
-                PlanFrequency.twiceAMonth(1, 15).next(slot(2026, 12, 15, 5), slot(2026, 12, 15, 5).at(0.1)));
+    @DisplayName("the next run of every frequency: the first matching slot after the run and its completion")
+    void nextRun() {
+        assertEquals(Optional.empty(), next(PlanFrequency.oneTime(5)));
+        assertEquals(slotBegin("2026-12-05T12:00:00Z"), next(PlanFrequency.EVERY_TIME_SLOT));
+        assertEquals(slotBegin("2026-12-06T10:00:00Z"), next(PlanFrequency.daily(5)));
+        assertEquals(slotBegin("2026-12-05T16:00:00Z"), next(PlanFrequency.daily(8)));     // later today
+        assertEquals(slotBegin("2026-12-07T10:00:00Z"), next(PlanFrequency.weekly(DayOfWeek.MONDAY, 5)));
+        assertEquals(slotBegin("2026-12-12T10:00:00Z"), next(PlanFrequency.weekly(DayOfWeek.SATURDAY, 5)));
+        assertEquals(slotBegin("2027-01-05T10:00:00Z"), next(PlanFrequency.monthly(5, 5)));
+        assertEquals(slotBegin("2026-12-15T10:00:00Z"), next(PlanFrequency.twiceAMonth(1, 15, 5)));
     }
 
     @Test
-    @DisplayName("an execution that completes late does not schedule its successor into the past")
+    @DisplayName("a late completion does not schedule the next run into the past")
     void completedLate() {
-        Instant twoSlotsLater = slot(2026, 12, 5, 7).at(0.5);
-        assertEquals(Optional.of(slot(2026, 12, 5, 8)), PlanFrequency.EVERY_TIME_SLOT.next(SAT_5, twoSlotsLater));
+        Instant late = Instant.parse("2026-12-06T11:00:00Z");        // after Sunday's #5 began
+        assertEquals(slotBegin("2026-12-07T10:00:00Z"), PlanFrequency.daily(5).next(DUE, late, 0));
+        assertEquals(slotBegin("2026-12-06T12:00:00Z"), PlanFrequency.EVERY_TIME_SLOT.next(DUE, late, 0));
+    }
 
-        Instant nextDayAfternoon = slot(2026, 12, 6, 7).at(0.5);    // after Sunday's #5 already began
-        assertEquals(Optional.of(slot(2026, 12, 7, 5)), PlanFrequency.DAILY.next(SAT_5, nextDayAfternoon));
+    @Test
+    @DisplayName("the first run: the first matching slot after now, at the given fraction of it")
+    void firstRun() {
+        assertEquals(Instant.parse("2026-12-06T11:00:00Z"), PlanFrequency.oneTime(5).first(DUE, 0.5));
+        assertEquals(Instant.parse("2026-12-05T21:00:00Z"), PlanFrequency.daily(10).first(DUE, 0.5));
     }
 
     @Test
     @DisplayName("a day of month that a month does not have means its last day")
     void shortMonths() {
-        TimeSlot jan31 = slot(2027, 1, 31, 5);
-        assertEquals(Optional.of(slot(2027, 2, 28, 5)), PlanFrequency.monthly(31).next(jan31, jan31.at(0.5)));
-        TimeSlot feb15 = slot(2027, 2, 15, 5);
-        assertEquals(Optional.of(slot(2027, 2, 28, 5)),
-                PlanFrequency.twiceAMonth(15, 30).next(feb15, feb15.at(0.5)));
+        Instant jan31 = Instant.parse("2027-01-31T10:30:00Z");
+        assertEquals(slotBegin("2027-02-28T10:00:00Z"), PlanFrequency.monthly(31, 5).next(jan31, jan31, 0));
+        Instant feb15 = Instant.parse("2027-02-15T10:30:00Z");
+        assertEquals(slotBegin("2027-02-28T10:00:00Z"), PlanFrequency.twiceAMonth(15, 30, 5).next(feb15, feb15, 0));
     }
 
     @Test
     @DisplayName("invalid parameters are rejected")
     void validation() {
-        assertThrows(NullPointerException.class, () -> PlanFrequency.weekly(null));
-        assertThrows(IllegalArgumentException.class, () -> PlanFrequency.monthly(0));
-        assertThrows(IllegalArgumentException.class, () -> PlanFrequency.monthly(32));
-        assertThrows(IllegalArgumentException.class, () -> PlanFrequency.twiceAMonth(15, 15));
+        assertThrows(NullPointerException.class, () -> PlanFrequency.weekly(null, 5));
+        assertThrows(NullPointerException.class, () -> new PlanFrequency.Daily(null));
+        assertThrows(IllegalArgumentException.class, () -> PlanFrequency.daily(12));
+        assertThrows(IllegalArgumentException.class, () -> PlanFrequency.monthly(0, 5));
+        assertThrows(IllegalArgumentException.class, () -> PlanFrequency.monthly(32, 5));
+        assertThrows(IllegalArgumentException.class, () -> PlanFrequency.twiceAMonth(15, 15, 5));
     }
 
     @Test
-    @DisplayName("JSON: the kind and the parameters, read back to an equal frequency")
+    @DisplayName("JSON: the kind, the parameters and the slot, read back to an equal frequency")
     void json() {
         JsonMapper json = JsonMapper.builder().build();
-        List<PlanFrequency> all = List.of(PlanFrequency.ONE_TIME, PlanFrequency.EVERY_TIME_SLOT, PlanFrequency.DAILY,
-                PlanFrequency.weekly(DayOfWeek.MONDAY), PlanFrequency.monthly(31), PlanFrequency.twiceAMonth(1, 15));
+        List<PlanFrequency> all = List.of(PlanFrequency.oneTime(5), PlanFrequency.EVERY_TIME_SLOT,
+                PlanFrequency.daily(5), PlanFrequency.weekly(DayOfWeek.MONDAY, 5), PlanFrequency.monthly(31, 5),
+                PlanFrequency.twiceAMonth(1, 15, 5));
         for (PlanFrequency frequency : all) {
             String text = json.writeValueAsString(frequency);
             assertEquals(frequency, json.readValue(text, PlanFrequency.class), text);
         }
-        assertEquals("{\"kind\":\"ONE_TIME\"}", json.writeValueAsString(PlanFrequency.ONE_TIME));
-        assertEquals("{\"kind\":\"WEEKLY\",\"dayOfWeek\":\"MONDAY\"}",
-                json.writeValueAsString(PlanFrequency.weekly(DayOfWeek.MONDAY)));
-        assertEquals("{\"kind\":\"TWICE_A_MONTH\",\"firstDay\":1,\"secondDay\":15}",
-                json.writeValueAsString(PlanFrequency.twiceAMonth(1, 15)));
+        assertEquals("{\"kind\":\"EVERY_TIME_SLOT\"}", json.writeValueAsString(PlanFrequency.EVERY_TIME_SLOT));
+        assertEquals("{\"kind\":\"WEEKLY\",\"dayOfWeek\":\"MONDAY\",\"timeSlot\":5}",
+                json.writeValueAsString(PlanFrequency.weekly(DayOfWeek.MONDAY, 5)));
     }
 }

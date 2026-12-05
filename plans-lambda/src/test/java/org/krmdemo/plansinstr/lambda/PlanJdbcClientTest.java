@@ -304,7 +304,7 @@ class PlanJdbcClientTest {
                 Currency.getInstance("USD"),
                 new ThresholdsInfo(new BigDecimal("10.50"), new BigDecimal("500"), new BigDecimal("5"),
                         new BigDecimal("100")),
-                PlanFrequency.weekly(java.time.DayOfWeek.MONDAY),
+                PlanFrequency.weekly(java.time.DayOfWeek.MONDAY, 5),
                 new RestInfo("test-agent/1.0", T0,
                         new RuntimeInfo("host.example", Instant.parse("2026-11-15T09:00:00Z"), "42-abc1234")),
                 null, null, null);

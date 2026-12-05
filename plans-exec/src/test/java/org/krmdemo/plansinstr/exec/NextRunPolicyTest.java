@@ -13,7 +13,7 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,13 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NextRunPolicyTest {
 
-    /** Saturday 5 Dec 2026, slot #5 = [10:00, 12:00) New York = [15:00, 17:00) UTC. */
-    private static final TimeSlot SAT_5 = TimeSlot.of(LocalDate.of(2026, 12, 5), 5);
-    private static final Instant DUE = SAT_5.at(0.25);    // 10:30
-    private static final Clock COMPLETED = Clock.fixed(SAT_5.at(0.5), TimeSlot.DEFAULT_ZONE);
+    /** Saturday 5 Dec 2026, 10:30 UTC: due in slot #5. */
+    private static final Instant DUE = Instant.parse("2026-12-05T10:30:00Z");
+    private static final Clock COMPLETED = Clock.fixed(Instant.parse("2026-12-05T10:45:00Z"), ZoneOffset.UTC);
 
     private static PlanExecution finished(PlanFrequency frequency) {
-        return PlanExecution.schedule(UUID.randomUUID(), plan(frequency), SAT_5, DUE);
+        return PlanExecution.schedule(UUID.randomUUID(), plan(frequency), DUE);
     }
 
     private static PlanInstructions plan(PlanFrequency frequency) {
@@ -38,51 +37,48 @@ class NextRunPolicyTest {
     }
 
     @Test
-    @DisplayName("by frequency: the next slot, and the given fraction of it")
+    @DisplayName("by frequency: the next matching slot, at the given fraction of it")
     void byFrequency() {
         NextRunPolicy policy = NextRunPolicy.byFrequency(COMPLETED, () -> 0.5);
-        PlanFrequency weekly = PlanFrequency.weekly(DayOfWeek.MONDAY);
+        PlanFrequency weekly = PlanFrequency.weekly(DayOfWeek.MONDAY, 5);
 
-        assertEquals(Optional.of(Instant.parse("2026-12-07T16:00:00Z")),       // Mon 11:00 New York
-                policy.nextRunAfter(finished(weekly), plan(weekly)));
-        assertEquals(Optional.empty(), policy.nextRunAfter(finished(PlanFrequency.ONE_TIME), plan(PlanFrequency.ONE_TIME)));
+        assertEquals(Optional.of(Instant.parse("2026-12-07T11:00:00Z")), policy.nextRunAfter(finished(weekly), plan(weekly)));
+        assertEquals(Optional.empty(),
+                policy.nextRunAfter(finished(PlanFrequency.oneTime(5)), plan(PlanFrequency.oneTime(5))));
     }
 
     @Test
-    @DisplayName("the plan instructions as they are now decide: a plan changed to one-time is not rescheduled")
+    @DisplayName("the plan instructions as they are now decide; without a frequency there is no next run")
     void currentFrequencyApplies() {
         NextRunPolicy policy = NextRunPolicy.byFrequency(COMPLETED, () -> 0);
-        assertEquals(Optional.empty(), policy.nextRunAfter(finished(PlanFrequency.DAILY), plan(PlanFrequency.ONE_TIME)));
-        assertEquals(Optional.of(SAT_5.next().begin()),
-                policy.nextRunAfter(finished(PlanFrequency.ONE_TIME), plan(PlanFrequency.EVERY_TIME_SLOT)));
-        assertEquals(Optional.empty(), policy.nextRunAfter(finished(PlanFrequency.DAILY), plan(null)),
-                "no frequency means one-time");
+        PlanExecution daily = finished(PlanFrequency.daily(5));
+        assertEquals(Optional.empty(), policy.nextRunAfter(daily, plan(PlanFrequency.oneTime(5))));
+        assertEquals(Optional.of(Instant.parse("2026-12-05T12:00:00Z")),
+                policy.nextRunAfter(daily, plan(PlanFrequency.EVERY_TIME_SLOT)));
+        assertEquals(Optional.empty(), policy.nextRunAfter(daily, plan(null)));
     }
 
     @Test
-    @DisplayName("an execution is due inside its slot; the slot is written, the offset is calculated")
-    void executionInItsSlot() {
-        PlanExecution execution = finished(PlanFrequency.DAILY);
+    @DisplayName("a plan without a frequency is not scheduled")
+    void frequencyRequired() {
+        assertThrows(NullPointerException.class, () -> PlanExecution.schedule(UUID.randomUUID(), plan(null), DUE));
+    }
+
+    @Test
+    @DisplayName("the execution's slot, label and offset are calculated from scheduledAt, not written")
+    void slotIsCalculated() {
+        PlanExecution execution = finished(PlanFrequency.daily(5));
+        assertEquals(TimeSlot.of(5), execution.timeSlot());
+        assertEquals("2026-DEC-05 (Sat) #5", execution.slotLabel());
         assertEquals(Duration.ofMinutes(30), execution.slotOffset());
-        assertEquals(PlanFrequency.DAILY, execution.planFrequency());
-        assertThrows(IllegalArgumentException.class,
-                () -> PlanExecution.schedule(UUID.randomUUID(), plan(null), SAT_5, SAT_5.end()));
+        assertEquals(PlanFrequency.daily(5), execution.planFrequency());
 
         JsonMapper json = JsonMapper.builder().build();
         String text = json.writeValueAsString(execution);
-        assertTrue(text.contains("\"timeSlot\":{\"date\":\"2026-12-05\",\"index\":5,\"zone\":\"America/New_York\"}"), text);
-        assertTrue(text.contains("\"planFrequency\":{\"kind\":\"DAILY\"}"), text);
-        assertFalse(text.contains("slotOffset") || text.contains("\"frequency\""), "calculated: " + text);
+        assertTrue(text.contains("\"planFrequency\":{\"kind\":\"DAILY\",\"timeSlot\":5}"), text);
+        for (String calculated : new String[] {"slotLabel", "slotOffset", "\"timeSlot\":{", "\"timeSlot\":5,\"audit"}) {
+            assertFalse(text.contains(calculated), calculated + " is calculated: " + text);
+        }
         assertEquals(execution, json.readValue(text, PlanExecution.class));
-    }
-
-    @Test
-    @DisplayName("a row written before time slots existed gets the slot of its scheduledAt")
-    void oldRowWithoutSlot() {
-        PlanExecution execution = finished(PlanFrequency.DAILY);
-        JsonMapper json = JsonMapper.builder().build();
-        String old = json.writeValueAsString(execution).replaceFirst("\"timeSlot\":\\{[^}]*},", "");
-        assertFalse(old.contains("timeSlot"), old);
-        assertEquals(SAT_5, json.readValue(old, PlanExecution.class).timeSlot());
     }
 }

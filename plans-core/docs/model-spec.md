@@ -54,7 +54,7 @@ reads it, from its copy in the execution.
 | `thresholdInfo.thresholdMax` | `$.thresholdInfo.thresholdMax` | the client | **threshold** *T*<sub>max</sub> | `20000.00` | Amount-Scale: the band; planned: Main too |
 | `thresholdInfo.nominalMin` | `$.thresholdInfo.nominalMin` | the client | **threshold** *τ*<sub>min</sub> | | not shown; planned: Main, with the band |
 | `thresholdInfo.nominalMax` | `$.thresholdInfo.nominalMax` | the client | **threshold** *τ*<sub>max</sub> | | not shown; planned: Main, with the band |
-| `planFrequency` | `$.planFrequency` (`{"kind":"WEEKLY","dayOfWeek":"MONDAY"}`) | the client (optional: missing = one-time) | how often the plan runs: `ONE_TIME`, `EVERY_TIME_SLOT`, `DAILY`, `WEEKLY` (`dayOfWeek`), `MONTHLY` (`dayOfMonth`), `TWICE_A_MONTH` (`firstDay`, `secondDay`); decides the time slot of the next execution ([domain.md](domain.md) §5) | `{"kind":"DAILY"}` | planned: a tooltip of the plan id |
+| `planFrequency` | `$.planFrequency` (`{"kind":"WEEKLY","dayOfWeek":"MONDAY","timeSlot":5}`) | the client (**required**) | how often the plan runs and in which two-hour UTC slot of the day (`timeSlot` 0..11): `ONE_TIME`, `EVERY_TIME_SLOT` (no slot), `DAILY`, `WEEKLY` (`dayOfWeek`), `MONTHLY` (`dayOfMonth`), `TWICE_A_MONTH` (`firstDay`, `secondDay`); gives `scheduledAt` of the first and of each next execution ([domain.md](domain.md) §5) | `{"kind":"DAILY","timeSlot":5}` | planned: a tooltip of the plan id |
 | `restInfo` | `$.restInfo` (`userAgent`, `timestamp`, `runtimeInfo`) | the server, on every save | who saved it, when, on which build | | not shown |
 | `updatedAt` | `col:last_updated_at` | the repository, on every save | | | not shown |
 | `version` | `col:version` | the repository: 0, then +1 per update | optimistic locking (`null` on create) | | not shown |
@@ -68,7 +68,6 @@ zone a balance falls in, and how much is swept.
 | Property | From | Use |
 | --- | --- | --- |
 | `createdAt` | the time inside `planId` (no column since V2) | display |
-| `frequency()` | `planFrequency`, or `ONE_TIME` when missing | the next-run policy |
 | `PlanRef.title` (dashboard) | `planType`, `userId`, the last 4 digits of both account numbers | the dashboard's first column today; **goes away** (no titles on the dashboard) |
 
 ## 3. `PlanExecution` (`plans-core`, `model/PlanExecution.java`)
@@ -84,8 +83,7 @@ retrievers and applies their events.
 | --- | --- | --- | --- | --- | --- |
 | `executionId` | `col:id`, `$.executionId` | `PlanExecution.schedule` (UUIDv7) | the execution's key | `e300b86a-d42b-…` | the row key; not shown |
 | `planInstr` | `$.planInstr` | `schedule`: a copy of the plan instructions at that moment | §2, frozen for this run: a later edit of the plan does not change it | | §2 is read from here |
-| `scheduledAt` | `col:scheduled_at`, `$.scheduledAt` | `schedule`: the slot's begin + a random offset | when it is due, to the millisecond, inside `timeSlot` | `2026-12-05T15:47:12.345Z` | Main: *Scheduled*; Time-Line: the due tick and where the bar begins |
-| `timeSlot` | `$.timeSlot` (`date`, `index` 0..11, `zone`) | `schedule`: the slot the next-run policy chose | the two-hour slot the run was scheduled into ([domain.md](domain.md) §5); written `2026-DEC-05 (Sat) #5` | `{"date":"2026-12-05","index":5,"zone":"America/New_York"}` | planned: **the 2nd column of every plans-table view** (which run of the plan this row is) |
+| `scheduledAt` | `col:scheduled_at`, `$.scheduledAt` | `schedule`, from the plan's frequency: a slot's begin + a random offset | when it is due, to the millisecond | `2026-12-05T10:47:12.345Z` | Main: *Scheduled*; Time-Line: the due tick and where the bar begins |
 | `auditStatus` | `col:audit_status`, `$.auditStatus` | `apply`: `AuditStatus.merge` of the events (the first failure sticks) | §5 | `SWEPT_OUT` | now: Main and Amount-Scale; planned: **the 3rd column of every plans-table view** (after the plan id and the slot); State-chart: the counts |
 | `balance` | `col:balance`, `$.balance` | `apply`, from `BALANCE` | *x*: the DDA's balance | `5549.89` | Amount-Scale: the balance mark |
 | `sweptInMax` | `col:swept_in_max`, `$.sweptInMax` | `apply`, from `POSITIONS` | *A*: the investment account's market value; more cannot come back | `25000.00` | planned: Main, Amount-Scale |
@@ -103,8 +101,9 @@ Amounts are `numeric(18,2)`: the constructor rounds to 2 decimals (half-even), s
 | Property | From | Use |
 | --- | --- | --- |
 | `finished` (`col:finished`) | `auditStatus.isFinal()` | an auxiliary boolean, copied into a column only for the poller's index |
-| `slotOffset()` | `scheduledAt − timeSlot.begin`, `[00:00, 120:00)` | planned: small print or a tooltip next to the slot |
-| `planFrequency()` | `planInstr.frequency()` | display; the next run uses the plan instructions as they are **then** |
+| `timeSlot()`, `slotLabel()` | the UTC slot of `scheduledAt`: `#5`, `2026-DEC-05 (Sat) #5` | planned: **the 2nd column of every plans-table view** (which run of the plan this row is) |
+| `slotOffset()` | `scheduledAt` − the slot's begin, `[00:00, 120:00)` | planned: small print or a tooltip next to the slot |
+| `planFrequency()` | `planInstr.planFrequency()` | display; the next run uses the plan instructions as they are **then** |
 | `hasUnknownEvents()` | `$.auditEvents[*]` has an `UnknownAuditEvent` | auxiliary boolean: do not run the next stage |
 | `replay()` | the events applied again to a fresh execution | a check of a stored row, equal to it unless changed some other way |
 | `ExecutionPhase` (dashboard) | `auditStatus` and whether it started | the header's counts: to be executed, being executed, executed |

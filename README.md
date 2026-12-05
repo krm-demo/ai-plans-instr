@@ -137,7 +137,7 @@ Without the variable the workflow runs only the local databases. Optional: `MANU
   "invAccInfo": { "invAccNum": "456", "occdCode": "X" },
   "currency": "USD",
   "thresholdInfo": { "thresholdMin": 10, "thresholdMax": 500, "nominalMin": 5, "nominalMax": 100 },
-  "planFrequency": { "kind": "WEEKLY", "dayOfWeek": "MONDAY" },
+  "planFrequency": { "kind": "WEEKLY", "dayOfWeek": "MONDAY", "timeSlot": 5 },
   "restInfo": {
     "userAgent": "my-first-test/1.0",
     "timestamp": "2026-11-14T14:30:12.481Z",

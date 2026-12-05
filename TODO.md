@@ -78,7 +78,8 @@ Next:
   2. **The rename**: the page is `sse-live-page` (as its template, CSS and JS): `GET /sse-live-page`, the stream
      `GET /sse-live-page/events`, `/` redirects there; `DashboardController` → `SseLivePageController`. Several
      dashboards can then live under one sub-domain. Main, Amount-Scale, Time-Line and State-chart are its four views.
-  3. **The time slot as the 2nd column** of every plans-table view: `2026-DEC-05 (Sat) #5`, which run of the plan the
+  3. **The time slot as the 2nd column** of every plans-table view: `2026-DEC-05 (Sat) #5` (calculated from
+     `scheduledAt`, UTC), which run of the plan the
      row is (the plan id is the 1st, the audit status the 3rd); the offset in the slot (`47:12`) in small print or a
      tooltip. Time-Line: maybe an even/odd background of the slots (to try in the snapshots).
 - **The time range in the header** (the owner's idea, 5 Dec 2026; to be tried in the snapshots first):

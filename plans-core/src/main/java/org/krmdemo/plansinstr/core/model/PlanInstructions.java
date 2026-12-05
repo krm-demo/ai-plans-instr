@@ -2,7 +2,6 @@ package org.krmdemo.plansinstr.core.model;
 
 import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
 import org.krmdemo.plansinstr.core.model.enums.PlanType;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -42,9 +41,9 @@ import java.util.UUID;
  * @param invAccInfo  investment account details
  * @param currency    ISO 4217 currency of the plan
  * @param thresholdInfo threshold and nominal limits; optional
- * @param planFrequency how often the plan runs: the {@link TimeSlot} of the next execution when one completes;
- *                    {@link PlanFrequency#ONE_TIME} runs once. Optional: {@code null} (a client that does not
- *                    send it, or a plan saved before 5 Dec 2026) means one-time; see {@link #frequency()}
+ * @param planFrequency how often the plan runs, and in which {@link TimeSlot} of the day: gives the
+ *                    {@code scheduledAt} of the first execution and of each next one ({@code ONE_TIME}: none).
+ *                    Required: a plan without it is not scheduled or rescheduled
  * @param restInfo    who saved it, when, and on which build; set by the server on every save
  * @param createdAt   set by the repository on create (UTC); ignored on input
  * @param updatedAt   set by the repository on every save (UTC); ignored on input
@@ -60,15 +59,9 @@ public record PlanInstructions(
         @NotNull @Valid InvAccInfo invAccInfo,
         @NotNull Currency currency,
         @Valid ThresholdsInfo thresholdInfo,
-        PlanFrequency planFrequency,
+        @NotNull @Valid PlanFrequency planFrequency,
         @With @Valid RestInfo restInfo,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         Long version) {
-
-    /** {@link #planFrequency()}, or {@link PlanFrequency#ONE_TIME} when it is not set. Calculated, not stored. */
-    @JsonIgnore
-    public PlanFrequency frequency() {
-        return planFrequency == null ? PlanFrequency.ONE_TIME : planFrequency;
-    }
 }

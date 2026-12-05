@@ -28,7 +28,7 @@ final class TestData {
         return new PlanInstructions(PLAN_ID, PlanType.RECURRING_INVESTMENT, status, "u1",
                 new DdaAccInfo("123", "B1"), new InvAccInfo("456", "X"), Currency.getInstance("USD"),
                 new ThresholdsInfo(null, new BigDecimal(thresholdMax), null, null),
-                PlanFrequency.DAILY, null, null, null, 3L);
+                PlanFrequency.daily(7), null, null, null, 3L);
     }
 
     static PlanInstructions planInstr(String thresholdMax) {

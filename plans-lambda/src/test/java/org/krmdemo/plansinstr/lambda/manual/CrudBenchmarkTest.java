@@ -262,7 +262,7 @@ class CrudBenchmarkTest {
                 Currency.getInstance("USD"),
                 new ThresholdsInfo(new BigDecimal("10.50"), new BigDecimal("500"), new BigDecimal("5"),
                         new BigDecimal("100")),
-                PlanFrequency.weekly(java.time.DayOfWeek.MONDAY),
+                PlanFrequency.weekly(java.time.DayOfWeek.MONDAY, 5),
                 new RestInfo("crud-benchmark/1.0", Instant.now(),
                         new RuntimeInfo("runner", Instant.now(), "manual")),
                 null, null, null);

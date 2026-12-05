@@ -49,7 +49,8 @@ You do these steps once. After that, every GitHub release deploys everything.
       -H "Content-Type: application/json" -H "User-Agent: my-first-test/1.0" \
       -d '{"planType":"RECURRING_INVESTMENT","planStatus":"ACTIVE","userId":"u1",
            "ddaAccInfo":{"ddaAccNum":"123","ddaBankId":"B1"},
-           "invAccInfo":{"invAccNum":"456","occdCode":"X"},"currency":"USD"}' \
+           "invAccInfo":{"invAccNum":"456","occdCode":"X"},"currency":"USD",
+           "planFrequency":{"kind":"DAILY","timeSlot":5}}' \
       <ApiUrl>/plans/save
     ```
 18. The answer must contain `restInfo` with your user agent, the time and the build number.

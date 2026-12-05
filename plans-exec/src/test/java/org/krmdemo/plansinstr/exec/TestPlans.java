@@ -27,7 +27,7 @@ final class TestPlans {
                 new DdaAccInfo("123", "B1"), new InvAccInfo("456", "X"),
                 Currency.getInstance("USD"),
                 new ThresholdsInfo(null, thresholdMax == null ? null : new BigDecimal(thresholdMax), null, null),
-                PlanFrequency.DAILY, null, null, null, 3L);
+                PlanFrequency.daily(7), null, null, null, 3L);
     }
 
     static PlanExecution scheduled() {
