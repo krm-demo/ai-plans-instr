@@ -40,7 +40,19 @@ The instance also goes to sleep by itself after an hour with no page open (the a
 
 ## Checking the scripts
 
-After a change to the scripts or the three workflows, run these against the live dashboard (about 5 minutes):
+`mvn test` runs the scripts in two JUnit classes of the module `plans-dashboard` (package `…dashboard.scripts`):
+
+- `DashboardScriptsTest` starts the sse-app on a random port and runs `dashboard-status.sh` (with `--session new`
+  and an unknown session too) and `dashboard-wake-up.sh --status` against it, and both against a port nobody listens on;
+- `DashboardScriptsGuardTest` puts a fake `gh` first on the `PATH`, which answers as GitHub would and writes down what
+  it was asked; it checks that `dashboard-go-sleep.sh` and `dashboard-wake-up.sh` start one run, watch a run that is
+  already under way instead of starting a second one, name the other dashboard workflows under way, and stop when
+  `gh` cannot reach the repository.
+
+Nothing reaches GitHub or AWS, and each script's output is printed into the test report. A test is skipped when its
+commands (`bash`, `curl`, `jq`, `sed`) are missing.
+
+After a change to the scripts or the three workflows, also run these against the live dashboard (about 5 minutes):
 
 | # | Run | Expect |
 | --- | --- | --- |
