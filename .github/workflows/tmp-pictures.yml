@@ -17,5 +17,5 @@ jobs:
       - run: mvn -B -q -pl plans-dashboard -am test -Dtest=SseLivePagePicturesTest -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true || true
       - run: |
           find plans-dashboard/target -name '*.png' -print0 | while IFS= read -r -d '' f; do
-            echo "PNG $(basename "$f") $(base64 -w0 "$f")"
+            n=$(basename "$f"); base64 -w 8000 "$f" | sed "s/^/PNG $n /"
           done
