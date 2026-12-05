@@ -1,0 +1,162 @@
+# The domain: cash sweep, and how plans are scheduled and executed
+
+What this repository is about, in one place: the money side (the cash sweep) and the time side (scheduling and
+executing plan instructions). Written on 4 Dec 2026 from what the repository already says (sources at the end).
+Where it guesses, it says *(assumed)*; the questions for the owner are in §8. Corrections are welcome: this page is
+meant to be fixed, not trusted.
+
+How the model holds all of this, property by property: [model-spec.md](model-spec.md).
+
+## 1. The picture in one paragraph
+
+A user has a **current account** (a DDA, demand deposit account) and an **investment account**. A **cash sweep**
+keeps the DDA's balance in a comfortable range by moving money between the two: too little, money comes **In** from
+the investment account; too much, the excess goes **Out** to it. The user's wish is a **plan** (`PlanInstructions`).
+The plan runs again and again on its own schedule; each run is a **plan execution** (`PlanExecution`): it reads the
+balance, decides the direction, checks that the move is possible, and moves the money (or fails, and the plan needs
+a human). Every step leaves an **audit event**, and the events are the execution's history.
+
+Everything here is a demo ("krm-demo"): ideas tried in the open, with no tie to any real system.
+
+## 2. Glossary
+
+| Term | Meaning | In the code |
+| --- | --- | --- |
+| DDA | demand deposit account: the user's current account, whose balance the sweep keeps in range | `DdaAccInfo` |
+| investment account | where the excess goes, and where missing money comes back from | `InvAccInfo` |
+| balance *x* | the DDA's balance when an execution reads it | read by check one (`PROP_ONE`) |
+| *T*<sub>min</sub>, *T*<sub>max</sub> | the comfortable range of *x*; one **target** *T* when equal | `ThresholdsInfo.thresholdMin`, `thresholdMax` |
+| *τ*<sub>min</sub>, *τ*<sub>max</sub> | the smallest sweep In / Out worth making ("not worth the stamp" below it); 0: any | `ThresholdsInfo.nominalMin`, `nominalMax` |
+| *A* (available) | what the investment account has: more cannot come back | `sweptInMax` in plans-math; not in the model yet |
+| *L* (limit) | the largest single payment the investment account accepts | `sweptOutMax` in plans-math; not in the model yet |
+| swept amount *y* | how much a sweep moves for a balance *x* | `Sweep.at(x)` in plans-math |
+| plan (plan instructions) | the user's standing order: accounts, kind of plan, thresholds, currency | `PlanInstructions` |
+| plan type | `RECURRING_INVESTMENT`, `ONE_TIME_INVESTMENT`, `REBALANCING` (placeholders: "replace with your real plan types") | `PlanType` |
+| plan status | `ACTIVE`, `PAUSED`, `CANCELLED` (terminal; the soft delete) | `PlanStatus` |
+| plan execution | one run of a plan: the saga state, with a frozen copy of the plan | `PlanExecution` |
+| retriever | one call the pipeline makes to an outside service (or to nothing, for the split); returns exactly one event type | `Retriever<E>` |
+| audit event | the result of one exchange with a retriever, applied to the execution and kept in it | `AuditEvent` |
+| attempt | one try of a retriever with retries; an event holds all its attempts *(planned)* | `attempts[*]` |
+| audit status | where the execution is in its state machine | `AuditStatus` |
+| grounded | failed for good: never claimed again; the plan needs a human (⏚ on the diagrams) | `AuditStatus.FAILED_STATUSES` |
+| saga, stage | the execution's steps; each stage runs retrievers and folds their events into the execution | `SweepSagaPipeline`, `SweepSagaStage` |
+| poller, lease | claims due executions from Postgres (`FOR UPDATE SKIP LOCKED`); the lease hides a claimed row from other workers for a while | `SweepSagaPostgresPoller`, `col:visible_at` |
+
+## 3. The money side: Cash-Sweep-Math (plans-math)
+
+For a balance *x* and the six parameters, the swept amount is
+
+```
+y(x) = A            x < Tmin − A                 Swept In Partial (all of A comes back, still short)
+       Tmin − x     Tmin − A ≤ x ≤ Tmin − τmin   Swept In Full (exactly what is missing)
+       0            Tmin − τmin < x < Tmax + τmax  In Nominal Min / In Range / In Nominal Max (nothing to do)
+       x − Tmax     Tmax + τmax ≤ x ≤ Tmax + L   Swept Out (the excess)
+       —            x > Tmax + L                 Swept Out Overflow: terminal failure ⏚
+```
+
+and Swept In Zero (money is needed but *A* = 0) is the other terminal failure ⏚. So there are **eight zones**
+(`Zone` in plans-math): Swept In Zero, Swept In Partial, Swept In Full, In Nominal Min, In Range, In Nominal Max,
+Swept Out, Swept Out Overflow. The two terminal ones move no money and are "like a yellow card: on the next round
+the plan is cancelled or paused".
+
+The library computes the zone and *y*, and draws them as one adaptive SVG; the demo page lets you drag the
+parameters: https://krm-demo.github.io/ai-plans-instr/plans-math/. The article: *My balances sing romances*
+(krm-demo.org, `swept-amount-math`).
+
+## 4. The plan (`PlanInstructions`)
+
+- Created, changed, paused and cancelled through the **REST API** (AWS Lambda, `plans-lambda`), stored in
+  `plan_instructions` (Postgres) with optimistic locking. `CANCELLED` is terminal: the soft delete.
+- Holds: the two accounts, the plan type, the currency, the four threshold parameters (all optional), and who saved
+  it last (`restInfo`).
+- Does **not** hold *A* and *L*: they describe the investment account at the moment of a run, so an execution has to
+  read them *(assumed)*.
+
+## 5. The time side: scheduling
+
+- **Each plan has its own time.** Plans run on a flexible schedule, each with its own execution time and its own
+  retries; that is why a batch job (Spring Batch, one bounded set per run) was rejected in favour of a Postgres state
+  machine (`docs/POC-Spring-Batch-bidirectional-architectural-mismatch.md`, 15 Nov 2026).
+- **The queue is the table.** A scheduled execution is a row of `plan_execution` with `SCHEDULED` and
+  `scheduled_at`. Workers poll due, unfinished rows with `FOR UPDATE SKIP LOCKED` and take a **lease**
+  (`visible_at`), so several instances share the work and no execution runs twice; a worker that dies leaves its row
+  to be claimed again when the lease ends.
+- **The next run is scheduled by the current one**: when an execution ends (success or grounded failure), the next
+  execution of the plan is inserted in the same transaction, with a copy of the plan as it is **then**
+  (`planInstr`). A later edit of the plan never changes a run already scheduled or done.
+- **When the next run is** is not decided (`NextRunPolicy`, a placeholder). *(Assumed:)* it follows from the plan
+  type: recurring plans on their period, a one-time plan never again, rebalancing on its own rhythm.
+- **The first execution** of a new plan: who inserts it, and when, is not written anywhere yet *(assumed: the
+  REST API on create, or a reconciler that finds active plans without a scheduled execution)*.
+- **Paused and cancelled plans**: whether a scheduled execution of a paused or cancelled plan runs, is skipped, or
+  is removed, is not written anywhere yet.
+
+## 6. The time side: executing (the saga)
+
+An execution runs through stages; each stage needs the one before. Every exchange of the pipeline with a retriever
+ends in an `AuditEvent`, applied to the execution and kept in `auditEvents`:
+
+| Stage | Retriever / event | Asks | Leads to |
+| --- | --- | --- | --- |
+| 1. check one | `PROP_ONE` | the initial verification, which also reads the balance *x* | `CHECK_ONE_PASSED`, or grounded `CHECK_ONE_FAILED` / `CHECK_ONE_TIMEOUT` |
+| 2. the split | `BALANCE` (calls nothing) | is *x* below the threshold? | `LOW_BALANCE` (Swept-In branch) or `HIGH_BALANCE` (Swept-Out branch) |
+| 3. the branch check | `PROP_TWO` | check low / check high: can the sweep be made? *(assumed: reads A or L)* | `CHECK_LOW_PASSED` / `CHECK_HIGH_PASSED`, or the branch's grounded pair |
+| 4. the sweep | `SWEEP` | move the money | `SWEPT_IN` / `SWEPT_OUT`, or the branch's grounded pair |
+
+Rules:
+- **The first failure sticks.** A failed or timed-out step grounds the execution; later stages are skipped; it is
+  never claimed again.
+- **Retries** belong to a retriever: one event holds all its **attempts**, each with `attemptBegin`,
+  `exchangeBegin`, `attemptEnd`, and the event its `processingBegin` / `processingEnd` *(planned; today a call has
+  a timeout and no retries)*. A throttle may make an attempt wait before its exchange.
+- **Checkpoints** after each stage: the version is checked (optimistic locking) and the lease extended.
+- **Unknown events**: an event of a type this worker does not know is kept as it is, and the worker leaves the
+  execution to a newer one.
+- **Replay**: status and derived properties can always be recomputed from the events.
+
+## 7. Where the two sides meet, and where they do not yet
+
+`AuditStatus` is where the money side meets the time side: `LOW_BALANCE` / `SWEPT_IN` is the In side,
+`HIGH_BALANCE` / `SWEPT_OUT` the Out side. They do not match fully yet:
+
+| plans-math zone | `AuditStatus` today |
+| --- | --- |
+| Swept In Partial, Swept In Full | `SWEPT_IN` (one status for both) |
+| In Nominal Min, In Range, In Nominal Max (nothing to do) | none: the split sends every balance to In or Out |
+| Swept Out | `SWEPT_OUT` |
+| Swept In Zero, Swept Out Overflow (terminal) | perhaps `CHECK_LOW_FAILED` / `CHECK_HIGH_FAILED` *(assumed)* |
+
+The split uses *T*<sub>max</sub> alone (balance − *T*<sub>max</sub> in `derivedPropOne`); plans-math uses all four
+thresholds.
+
+## 8. Questions for the owner
+
+1. **Nothing to do**: a balance in range (or in a nominal zone) needs no sweep. Which status ends such an
+   execution? A new success status (say `IN_RANGE`), or does the split already exclude it?
+2. **The split**: should it follow plans-math (In below *T*<sub>min</sub> − *τ*<sub>min</sub>, Out from
+   *T*<sub>max</sub> + *τ*<sub>max</sub>) instead of *T*<sub>max</sub> alone?
+3. **A and L**: which step reads them (the branch check?), and which event keeps them?
+4. **Swept In Zero / Swept Out Overflow**: grounded failures of the branch check, or statuses of their own? And who
+   pauses or cancels the plan after one ("yellow card")?
+5. **Partial vs full**: does the model need to tell Swept In Partial from Swept In Full?
+6. **The swept amount**: kept on the `SWEEP` event (what really moved), or calculated?
+7. **The next run** (`NextRunPolicy`): per plan type? From `scheduledAt` or from the end of the run? After a
+   grounded failure too?
+8. **The first run** of a new plan: who schedules it?
+9. **Paused / cancelled plans**: what happens to their scheduled executions?
+10. **The real services** behind check one, the branch checks and the sweep: what are they (core banking, the
+    investment platform), and which ones are throttled?
+11. **Plan types**: what really differs between recurring investment, one-time investment and rebalancing for the
+    sweep (are they all cash sweeps)?
+12. **Currency**: one per plan for both accounts; no conversion?
+
+## Sources
+
+- [plans-math/README.md](../../plans-math/README.md) and the article *My balances sing romances*
+  (krm-demo.org, `docs/swept-amount-math.*.md` of krm-demo-org-site): the money side.
+- [plans-exec/README.md](../../plans-exec/README.md), its `docs/poller.md` and `docs/saga-stage.md`: the saga.
+- [docs/POC-Spring-Batch-bidirectional-architectural-mismatch.md](../../docs/POC-Spring-Batch-bidirectional-architectural-mismatch.md): why a Postgres state machine.
+- [audit-status/README.md](audit-status/README.md) and the javadoc of `AuditStatus`, `PlanExecution`,
+  `PlanInstructions`, `AuditEvent`.
+- The owner's answers in the session of 4 Dec 2026: calculated vs persistent properties, the attempts of an event,
+  no titles on the dashboard.

@@ -1,5 +1,7 @@
 # Model spec: PlanInstructions, PlanExecution, AuditEvent, AuditStatus
 
+The domain behind it (cash sweep, scheduling, executing): [domain.md](domain.md).
+
 What each part of the model holds, who writes it, and where the dashboard shows it (or not yet), as of
 4 Dec 2026. Each entity is split in two:
 
@@ -13,7 +15,7 @@ Notation:
 - `$.x` is a JSON path in the table's `payload` (JSONB, the whole record);
 - **Dashboard** names a view of https://plans-dashboard.krm-demo.org/: *Main*, *Amount-Scale*, *Time-Line*
   (the plans-table views) and *State-chart* (the diagram view). *Now* is what the page shows today, fed by the
-  hollow mock; *planned* is the agreed layout (§6, and [TODO.md](../TODO.md) item 5).
+  hollow mock; *planned* is the agreed layout (§6, and [TODO.md](../../TODO.md) item 5).
 
 Example values come from one execution of the live mock: plan `09c45592-…` (`user-06`, `REBALANCING`), which
 ended `SWEPT_OUT`.
@@ -57,7 +59,7 @@ reads it, from its copy in the execution.
 | `version` | `col:version` | the repository: 0, then +1 per update | optimistic locking (`null` on create) | | not shown |
 
 The four **threshold** properties, and the two sweep parameters *A* and *L* that the plan does not hold, are
-explained in [plans-math](../plans-math/README.md#parameters) (Cash-Sweep-Math, "Balances Equilibrium"): which
+explained in [plans-math](../../plans-math/README.md#parameters) (Cash-Sweep-Math, "Balances Equilibrium"): which
 zone a balance falls in, and how much is swept.
 
 ### Calculated properties

@@ -52,7 +52,9 @@ by moving money to and from an **investment account**:
 | *A* | `sweptInMax` | **available**: the balance of the investment account; 0, or at least *τ*<sub>min</sub> |
 | *L* | `sweptOutMax` | **limit**: the largest single payment the investment account accepts; at least *τ*<sub>max</sub> |
 
-The names are those of `ThresholdsInfo` in [plans-core](../plans-core), plus the two limits. The formula is on every
+The names are those of `ThresholdsInfo` in [plans-core](../plans-core), plus the two limits. Where these values live in
+the model of plan executions, and what is not there yet: [domain.md](../plans-core/docs/domain.md) §7,
+[model-spec.md](../plans-core/docs/model-spec.md). The formula is on every
 picture, one row per status; the row of the balance under the mouse is highlighted, with the value of *y*.
 
 ## How it is drawn
