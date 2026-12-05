@@ -43,6 +43,26 @@ open; `scripts/dashboard-wake-up.sh` (or the workflow `dashboard-wake-up`, or th
 
 Next:
 - Debug the layout live (the point of the hollow mock).
+- **The layout of the plans-table views** (Main, Amount-Scale, Time-Line; the State-chart is a diagram), agreed on
+  4 Dec 2026, not built yet:
+  - **No titles anywhere** on the dashboard, not even on hover: `ExecutionView.PlanRef.title` (plan type, user,
+    DDA and INV account numbers) is for benchmarks and logs, not for the page. Drop it from rows and lanes.
+  - **1st column: the plan id**, short like a git hash (`09c45592`), monospace; the full UUID is copied on click.
+    Source: `$.planInstr.planId` of the `plan_execution` payload (`PlanRef.planId`).
+  - **2nd column: the audit status** (`col:audit_status` = `$.auditStatus`).
+  - **The middle is the only part that differs**:
+    - Main, numbers in the order of Cash-Sweep-Math: the threshold band `T_min … T`
+      (`$.planInstr.thresholdInfo.thresholdMin` … `thresholdMax`), the balance x (`derived_prop_one` + T), one
+      limit column for A or L (`derived_prop_two`: only one is set, A on the low branch in orange, L on the high
+      branch in green, as on the State-chart), the total swept (min(x − T, limit); not stored yet).
+    - Amount-Scale: the same as bars and marks on one scale; add the swept amount as a filled segment from T
+      toward x, cut at the limit.
+    - Time-Line: no amounts, only the time bars (due, execution, throttle and retry waits).
+  - **Last: the timing**: scheduled (`col:scheduled_at`), retries, throttle wait, retry wait, duration. All but
+    scheduled are invented by the mock (not in `PlanExecution` yet; later from `$.auditEvents[*]`). To decide:
+    an "exchange duration" (the retriever calls alone: duration − waits?).
+  - **To decide**: the Time-Line has one lane per plan (all its executions over time), the other two one row per
+    execution; in a lane, the status and the timing would be those of the latest execution.
 - Feed it from the test bank's December calendar instead of random amounts.
 - Real executions: `PlanExecution` needs the fields the mock invents (`startedAt`, `finishedAt`, retries, waits);
   `plans-exec` publishes `ExecutionView`s; with several replicas, fan out by Postgres `LISTEN/NOTIFY` (no sticky
