@@ -16,6 +16,6 @@ jobs:
           cache: maven
       - run: mvn -B -q -pl plans-dashboard -am test -Dtest=SseLivePagePicturesTest -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true || true
       - run: |
-          for f in $(find plans-dashboard/target -name '*.png' | sort); do
+          find plans-dashboard/target -name '*.png' -print0 | while IFS= read -r -d '' f; do
             echo "PNG $(basename "$f") $(base64 -w0 "$f")"
           done
