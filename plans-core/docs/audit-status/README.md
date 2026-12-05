@@ -7,8 +7,9 @@ checkpoints, a split on the balance threshold `T`, and two successful endings: `
 > **Status:** implemented. `AuditStatus` (plans-core) holds these statuses and their transitions
 > (`balance`, `checkPassed`, `swept`, `failure`). In plans-exec the saga runs five stages, one
 > retriever and one `AuditEvent` record each: `CheckOneRetriever`, `BalanceRetriever` (the split),
-> `PositionsRetriever`, `CheckLowRetriever` or `CheckHighRetriever`, and `SweepRetriever`
-> (`SWEPT_IN` / `SWEPT_OUT`). A failed check, a failed fetch or a retriever timeout
+> `PositionsRetriever`, `CheckLowRetriever` or `CheckHighRetriever`, and `SweptAmountRetriever`
+> (calculates `sweptAmt`; `SWEPT_IN` / `SWEPT_OUT` forward the execution to the money-move stages,
+> out of scope here). A failed check, a failed fetch or a retriever timeout
 > becomes the checkpoint's `*_TIMEOUT` status. The poller claims every due, unfinished execution,
 > so a run that stopped halfway is picked up again after its lease.
 

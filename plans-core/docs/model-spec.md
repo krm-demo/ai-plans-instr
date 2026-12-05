@@ -86,6 +86,7 @@ retrievers and applies their events.
 | `auditStatus` | `col:audit_status`, `$.auditStatus` | `apply`: `AuditStatus.merge` of the events (the first failure sticks) | §5 | `SWEPT_OUT` | now: Main and Amount-Scale; planned: **the 2nd column of every plans-table view**; State-chart: the counts |
 | `balance` | `col:balance`, `$.balance` | `apply`, from `BALANCE` | *x*: the DDA's balance | `5549.89` | Amount-Scale: the balance mark |
 | `sweptInMax` | `col:swept_in_max`, `$.sweptInMax` | `apply`, from `POSITIONS` | *A*: the investment account's market value; more cannot come back | `25000.00` | planned: Main, Amount-Scale |
+| `sweptAmt` | `col:swept_amt`, `$.sweptAmt` | `apply`, from `SWEPT_AMOUNT` | what the money move moves | `230.25` | planned: Main, Amount-Scale |
 | `sweptOutMax` | `col:swept_out_max`, `$.sweptOutMax` | `apply`, from `POSITIONS` | *L*: `TOTAL_MONEY_MOVE_MAX` − the market value; what the investment account can still take | `75000.00` | planned: Main, Amount-Scale |
 | `auditEvents` | `$.auditEvents[*]` | `apply` appends each event | the full history, in order; the source of all timing (§4) | 4 events | planned: the timing columns and the Time-Line bars |
 | `version` | `col:version` | the repository | optimistic locking (`null` before insert) | | not shown |
@@ -104,7 +105,8 @@ Amounts are `numeric(18,2)`: the constructor rounds to 2 decimals (half-even), s
 | `ExecutionPhase` (dashboard) | `auditStatus` and whether it started | the header's counts: to be executed, being executed, executed |
 | the execution's start, end and duration | the first event's processing begin and the last event's processing end (§4) | display |
 | retries, waits, exchange durations | the attempts of the events (§4) | display |
-| the swept amount (dashboard *Total swept*) | to decide (§7) | display |
+| the money-move stages | `MoneyMoveStage.after(auditStatus)`: `SWEPT_IN` → trade, transfer; `SWEPT_OUT` → transfer, trade | where the execution is forwarded |
+| the dashboard's *Total swept* | the sum of `sweptAmt` | display |
 
 ## 4. `AuditEvent` (`plans-core`, `model/events/`)
 
@@ -121,7 +123,7 @@ sealed AuditEvent                      timeline(), status(), derive(…), withTi
 │   ├── CheckOneAuditEvent     CHECK_ONE   ← CheckOneRetriever
 │   ├── CheckLowAuditEvent     CHECK_LOW   ← CheckLowRetriever
 │   └── CheckHighAuditEvent    CHECK_HIGH  ← CheckHighRetriever
-├── SweepAuditEvent            SWEEP       ← SweepRetriever
+├── SweptAmountAuditEvent      SWEPT_AMOUNT ← SweptAmountRetriever (calculates, calls nothing)
 └── UnknownAuditEvent          any other __eventType__, kept as it was read
 ```
 
@@ -172,11 +174,18 @@ to the browser.
 | `POSITIONS` | `PositionsAuditEvent` | `timeline`, `status`, `marketValue`, `moneyMoveMax`, `error` | the status it found (`LOW_BALANCE` / `HIGH_BALANCE`: no transition); a failed fetch: that branch's `*_FAILED` / `*_TIMEOUT` | `sweptInMax`, `sweptOutMax` | `PositionsRetriever` (data): the investment account's market value |
 | `CHECK_LOW` | `CheckLowAuditEvent` | `timeline`, `status`, `error` | `CHECK_LOW_PASSED`, `CHECK_LOW_FAILED`, `CHECK_LOW_TIMEOUT` | nothing | `CheckLowRetriever` (check), only in `LOW_BALANCE` |
 | `CHECK_HIGH` | `CheckHighAuditEvent` | `timeline`, `status`, `error` | `CHECK_HIGH_PASSED`, `CHECK_HIGH_FAILED`, `CHECK_HIGH_TIMEOUT` | nothing | `CheckHighRetriever` (check), only in `HIGH_BALANCE` |
-| `SWEEP` | `SweepAuditEvent` | `timeline`, `status`, `error` | `SWEPT_IN`, `SWEPT_OUT`, or the branch's failure | nothing | `SweepRetriever`: moves the money |
+| `SWEPT_AMOUNT` | `SweptAmountAuditEvent` | `timeline`, `status`, `sweptAmt`, `error` | `SWEPT_IN`, `SWEPT_OUT`; Swept In Zero / Swept Out Overflow: the branch's `*_FAILED` | `sweptAmt` | `SweptAmountRetriever`: calculates, calls nothing |
 
 The saga, one stage each: check one → balance → positions → check low *or* check high (a retriever runs only where
-it `appliesTo` the status) → sweep. A check retriever's `BusinessCheck` completes when it passes and signals an error
+it `appliesTo` the status) → the swept amount. A check retriever's `BusinessCheck` completes when it passes and signals an error
 when it does not; the error becomes the check's `*_FAILED` (or `*_TIMEOUT`).
+
+**The swept amount** ends the cash sweep. With *T* = *T*<sub>max</sub> (the threshold of the split) it is
+Cash-Sweep-Math with one threshold and no nominals: `SWEPT_IN`: min(*T* − *x*, *A*) (Swept In Full or Partial);
+`SWEPT_OUT`: *x* − *T*. *A* = 0 (Swept In Zero) or *x* − *T* > *L* (Swept Out Overflow) grounds the branch.
+
+**The money move** (out of scope): the two stages after the cash sweep, which move `sweptAmt`. `SWEPT_IN` forwards to `TradeSweptInStage` then `TransferSweptInStage`; `SWEPT_OUT` to `TransferSweptOutStage` then
+`TradeSweptOutStage` (`MoneyMoveStage.after(status)`).
 
 Example, a `POSITIONS` with one retry (an element of `$.auditEvents[*]` of the `plan_execution` payload; made-up
 times):
@@ -254,8 +263,8 @@ plans-table view** (planned: always the 2nd column).
 
 1. ~~Where *A* and *L* come from~~: answered 5 Dec 2026: `PositionsRetriever` reads the investment account's market
    value; *A* = the market value, *L* = `TOTAL_MONEY_MOVE_MAX` − the market value (`PositionsAuditEvent`).
-2. The swept amount: a property of `SWEEP` (what was moved), or calculated by Cash-Sweep-Math from *x*, the four
-   thresholds, *A* and *L*?
+2. ~~The swept amount~~: answered 5 Dec 2026: calculated at the end of the cash sweep (`SweptAmountAuditEvent`),
+   then moved by the money-move stages.
 3. The balance split in `AuditStatus` uses *T*<sub>max</sub> alone (`BalanceAuditEvent`: balance − *T*<sub>max</sub>),
    while plans-math has the zones of *T*<sub>min</sub>, *T*<sub>max</sub>, *τ*<sub>min</sub> and *τ*<sub>max</sub>
    (In Range, the two In Nominal zones, Swept In Zero, Swept Out Overflow). Does the state machine follow

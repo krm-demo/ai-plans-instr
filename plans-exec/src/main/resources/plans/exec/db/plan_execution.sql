@@ -18,7 +18,8 @@ CREATE TABLE plan_execution (
     audit_status        TEXT          NOT NULL,
     balance             NUMERIC(18,2),               -- x, the DDA's balance (BalanceAuditEvent)
     swept_in_max        NUMERIC(18,2),               -- A (PositionsAuditEvent)
-    swept_out_max       NUMERIC(18,2)                -- L (PositionsAuditEvent)
+    swept_out_max       NUMERIC(18,2),               -- L (PositionsAuditEvent)
+    swept_amt           NUMERIC(18,2)                -- what the money move moves (SweptAmountAuditEvent)
 );
 
 -- the poller's query: due rows that are not finished

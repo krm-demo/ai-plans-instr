@@ -38,6 +38,7 @@ import java.util.UUID;
  *                       {@code PositionsAuditEvent}
  * @param sweptOutMax    derived: <i>L</i>, what the investment account can still take, from
  *                       {@code PositionsAuditEvent}
+ * @param sweptAmt       derived: what the money move moves, from {@code SweptAmountAuditEvent}
  * @param auditEvents    every event applied so far, in the order applied
  * @param version        optimistic-locking version of the stored row; {@code null} before insert
  */
@@ -49,6 +50,7 @@ public record PlanExecution(
         BigDecimal balance,
         BigDecimal sweptInMax,
         BigDecimal sweptOutMax,
+        BigDecimal sweptAmt,
         List<AuditEvent> auditEvents,
         Long version) {
 
@@ -65,13 +67,14 @@ public record PlanExecution(
         balance = numeric18x2("balance", balance);
         sweptInMax = numeric18x2("sweptInMax", sweptInMax);
         sweptOutMax = numeric18x2("sweptOutMax", sweptOutMax);
+        sweptAmt = numeric18x2("sweptAmt", sweptAmt);
         auditEvents = auditEvents == null ? List.of() : List.copyOf(auditEvents);
     }
 
     /** A new, not yet stored execution of {@code planInstr}. */
     public static PlanExecution schedule(UUID executionId, PlanInstructions planInstr, Instant scheduledAt) {
         return new PlanExecution(executionId, planInstr, scheduledAt, AuditStatus.SCHEDULED,
-                null, null, null, List.of(), null);
+                null, null, null, null, List.of(), null);
     }
 
     /**
@@ -89,7 +92,7 @@ public record PlanExecution(
         events.add(event);
         return new PlanExecution(executionId, planInstr, scheduledAt,
                 AuditStatus.merge(auditStatus, incoming),
-                derived.balance(), derived.sweptInMax(), derived.sweptOutMax(),
+                derived.balance(), derived.sweptInMax(), derived.sweptOutMax(), derived.sweptAmt(),
                 events, version);
     }
 
@@ -109,7 +112,7 @@ public record PlanExecution(
      */
     public PlanExecution replay() {
         return new PlanExecution(executionId, planInstr, scheduledAt, AuditStatus.SCHEDULED,
-                null, null, null, List.of(), version).applyAll(auditEvents);
+                null, null, null, null, List.of(), version).applyAll(auditEvents);
     }
 
     /**
@@ -125,19 +128,25 @@ public record PlanExecution(
     /** For the repository: a copy with the stored row's {@code version}. */
     public PlanExecution withVersion(Long version) {
         return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                balance, sweptInMax, sweptOutMax, auditEvents, version);
+                balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
     }
 
     /** For {@link AuditEvent#derive}: a copy with {@code balance} replaced. */
     public PlanExecution withBalance(BigDecimal balance) {
         return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                balance, sweptInMax, sweptOutMax, auditEvents, version);
+                balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
+    }
+
+    /** For {@link AuditEvent#derive}: a copy with {@code sweptAmt} replaced. */
+    public PlanExecution withSweptAmt(BigDecimal sweptAmt) {
+        return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
+                balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
     }
 
     /** For {@link AuditEvent#derive}: a copy with {@code sweptInMax} and {@code sweptOutMax} replaced. */
     public PlanExecution withPositions(BigDecimal sweptInMax, BigDecimal sweptOutMax) {
         return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                balance, sweptInMax, sweptOutMax, auditEvents, version);
+                balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
     }
 
     private static BigDecimal numeric18x2(String name, BigDecimal value) {

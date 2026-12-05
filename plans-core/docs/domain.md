@@ -104,7 +104,10 @@ ends in an `AuditEvent`, applied to the execution and kept in `auditEvents`:
 | 2. the balance | `BalanceRetriever` / `BALANCE` (data) | the DDA's balance *x*: is it below the threshold? | `LOW_BALANCE` (Swept-In branch) or `HIGH_BALANCE` (Swept-Out branch); a failed fetch grounds check one |
 | 3. the positions | `PositionsRetriever` / `POSITIONS` (data) | the investment account's market value: *A* and *L* | no transition; a failed fetch grounds the branch's check |
 | 4. the branch check | `CheckLowRetriever` / `CHECK_LOW` or `CheckHighRetriever` / `CHECK_HIGH` (check) | can the sweep be made? | `CHECK_LOW_PASSED` / `CHECK_HIGH_PASSED`, or the branch's grounded pair |
-| 5. the sweep | `SweepRetriever` / `SWEEP` | move the money | `SWEPT_IN` / `SWEPT_OUT`, or the branch's grounded pair |
+| 5. the swept amount | `SweptAmountRetriever` / `SWEPT_AMOUNT` (calls nothing) | `sweptAmt`: min(*T* − *x*, *A*) In, *x* − *T* Out | `SWEPT_IN` / `SWEPT_OUT`; Swept In Zero / Swept Out Overflow: the branch's grounded pair |
+
+Then **the money move**, two stages that move `sweptAmt`, out of the scope of the cash sweep: `SWEPT_IN` forwards to `TradeSweptInStage` then `TransferSweptInStage`; `SWEPT_OUT` to `TransferSweptOutStage` then
+`TradeSweptOutStage` (`MoneyMoveStage.after(status)`).
 
 Rules:
 - **The first failure sticks.** A failed or timed-out step grounds the execution; later stages are skipped; it is
@@ -131,7 +134,7 @@ Rules:
 | Swept In Partial, Swept In Full | `SWEPT_IN` (one status for both) |
 | In Nominal Min, In Range, In Nominal Max (nothing to do) | none: the split sends every balance to In or Out |
 | Swept Out | `SWEPT_OUT` |
-| Swept In Zero, Swept Out Overflow (terminal) | perhaps `CHECK_LOW_FAILED` / `CHECK_HIGH_FAILED` *(assumed)* |
+| Swept In Zero, Swept Out Overflow (terminal) | `CHECK_LOW_FAILED` / `CHECK_HIGH_FAILED`, from the swept amount *(assumed: no statuses of their own)* |
 
 The split uses *T*<sub>max</sub> alone (`BalanceAuditEvent`: balance − *T*<sub>max</sub>); plans-math uses all four
 thresholds.
@@ -147,7 +150,7 @@ thresholds.
 4. **Swept In Zero / Swept Out Overflow**: grounded failures of the branch check, or statuses of their own? And who
    pauses or cancels the plan after one ("yellow card")?
 5. **Partial vs full**: does the model need to tell Swept In Partial from Swept In Full?
-6. **The swept amount**: kept on the `SWEEP` event (what really moved), or calculated?
+6. ~~**The swept amount**~~: answered 5 Dec 2026: calculated at the end of the cash sweep; the money move moves it.
 7. **The next run** (`NextRunPolicy`): per plan type? From `scheduledAt` or from the end of the run? After a
    grounded failure too?
 8. **The first run** of a new plan: who schedules it?
@@ -157,9 +160,8 @@ thresholds.
 11. **Plan types**: what really differs between recurring investment, one-time investment and rebalancing for the
     sweep (are they all cash sweeps)?
 12. **Currency**: one per plan for both accounts; no conversion?
-13. **The sweep step**: the five retrievers named on 5 Dec 2026 (balance, positions, check one, check low, check
-    high) do not include the money move. The model keeps `SweepRetriever` / `SWEEP` for `SWEPT_IN` / `SWEPT_OUT`:
-    is it a retriever of its own, or part of the branch check?
+13. ~~**The sweep step**~~: answered 5 Dec 2026: the money move is two stages after the cash sweep (trade and
+    transfer, in the branch's order), out of scope; the cash sweep ends with `sweptAmt` and `SWEPT_IN` / `SWEPT_OUT`.
 
 ## Sources
 

@@ -6,7 +6,8 @@ import org.krmdemo.plansinstr.core.model.events.UnknownAuditEvent;
 import org.krmdemo.plansinstr.core.persistence.UuidV7Generator;
 import org.krmdemo.plansinstr.core.model.events.BalanceAuditEvent;
 import org.krmdemo.plansinstr.core.model.events.CheckOneAuditEvent;
-import org.krmdemo.plansinstr.core.model.events.SweepAuditEvent;
+import org.krmdemo.plansinstr.core.model.events.AuditEvent;
+import org.krmdemo.plansinstr.core.model.events.SweptAmountAuditEvent;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -163,7 +164,8 @@ class JdbcPlanExecutionStoreTest {
     void completeAndNext() {
         scheduled(Duration.ZERO);
         PlanExecution claimed = store.claimDue(1, Duration.ofMinutes(5)).getFirst();
-        PlanExecution done = SweepAuditEvent.swept(T0, AuditStatus.CHECK_HIGH_PASSED).applyTo(claimed);
+        PlanExecution done = new SweptAmountAuditEvent(AuditEvent.Timeline.at(T0), AuditStatus.SWEPT_OUT,
+                new BigDecimal("230.25"), null).applyTo(claimed);
         PlanExecution next = PlanExecution.schedule(ids.next(clock.millis()), TestData.planInstr("600.00"), T0);
 
         store.complete(done, Optional.of(next));

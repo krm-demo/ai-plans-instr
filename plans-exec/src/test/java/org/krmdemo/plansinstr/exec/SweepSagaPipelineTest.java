@@ -45,7 +45,7 @@ class SweepSagaPipelineTest {
             in -> Mono.just(new BigDecimal("2500.00")), new BigDecimal("10000.00"), clock);
     private final CheckLowRetriever checkLow = new CheckLowRetriever(BusinessCheck.passing(), clock);
     private final CheckHighRetriever checkHigh = new CheckHighRetriever(BusinessCheck.passing(), clock);
-    private final SweepRetriever sweep = new SweepRetriever(in -> Mono.empty(), clock);
+    private final SweptAmountRetriever sweptAmount = new SweptAmountRetriever(clock);
 
     @AfterEach
     void tearDown() {
@@ -61,7 +61,7 @@ class SweepSagaPipelineTest {
     }
 
     /**
-     * Check one, the balance (it splits), the positions, the branch check (low or high, whichever applies), the sweep:
+     * Check one, the balance (it splits), the positions, the branch check (low or high, whichever applies), the swept amount:
      * each needs the one before.
      */
     private List<SweepSagaStage> allStages() {
@@ -70,7 +70,7 @@ class SweepSagaPipelineTest {
                 new SweepSagaStage("balance", List.of(balance), 1, Duration.ofSeconds(1), scheduler),
                 new SweepSagaStage("positions", List.of(positions), 1, Duration.ofSeconds(1), scheduler),
                 new SweepSagaStage("checkBranch", List.of(checkLow, checkHigh), 2, Duration.ofSeconds(1), scheduler),
-                new SweepSagaStage("sweep", List.of(sweep), 1, Duration.ofSeconds(1), scheduler));
+                new SweepSagaStage("sweptAmount", List.of(sweptAmount), 1, Duration.ofSeconds(1), scheduler));
     }
 
     private PlanExecution claimOne(SweepSagaPipeline pipeline) {
@@ -90,6 +90,7 @@ class SweepSagaPipelineTest {
         assertEquals(new BigDecimal("730.25"), done.balance());           // split with its own planInstr (500)
         assertEquals(new BigDecimal("2500.00"), done.sweptInMax());
         assertEquals(new BigDecimal("7500.00"), done.sweptOutMax());
+        assertEquals(new BigDecimal("230.25"), done.sweptAmt());          // 730.25 − 500
         assertEquals(List.of("insert " + scheduled.executionId(), "checkpoint CHECK_ONE_PASSED",
                 "checkpoint HIGH_BALANCE", "checkpoint HIGH_BALANCE", "checkpoint CHECK_HIGH_PASSED",
                 "checkpoint SWEPT_OUT", "complete SWEPT_OUT"), store.log.subList(0, 7));
@@ -114,6 +115,7 @@ class SweepSagaPipelineTest {
 
         assertEquals(AuditStatus.SWEPT_IN, done.auditStatus());
         assertEquals(new BigDecimal("730.25"), done.balance());
+        assertEquals(new BigDecimal("69.75"), done.sweptAmt());           // 800 − 730.25
         assertTrue(store.log.contains("checkpoint LOW_BALANCE"), store.log.toString());
     }
 

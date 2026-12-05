@@ -129,6 +129,7 @@ public final class JdbcPlanExecutionStore implements PlanExecutionStore {
         columns.put("balance", execution.balance());
         columns.put("swept_in_max", execution.sweptInMax());
         columns.put("swept_out_max", execution.sweptOutMax());
+        columns.put("swept_amt", execution.sweptAmt());
         return columns;
     }
 

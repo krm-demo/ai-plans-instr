@@ -10,7 +10,7 @@ import reactor.core.publisher.Mono;
  *
  * <p>Two kinds: the data retrievers ({@link BalanceRetriever}, {@link PositionsRetriever}) fetch a value; the check
  * retrievers ({@link CheckOneRetriever}, {@link CheckLowRetriever}, {@link CheckHighRetriever}) fetch nothing and
- * only validate. {@link SweepRetriever} moves the money.
+ * only validate. {@link SweptAmountRetriever} calculates the swept amount and calls nothing.
  *
  * <p>Retrievers of one stage all receive the same input, so a retriever that needs another's
  * result belongs to a later stage.

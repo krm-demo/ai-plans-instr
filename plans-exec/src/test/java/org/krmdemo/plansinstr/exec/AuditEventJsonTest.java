@@ -6,7 +6,7 @@ import org.krmdemo.plansinstr.core.model.events.BalanceAuditEvent;
 import org.krmdemo.plansinstr.core.model.events.CheckHighAuditEvent;
 import org.krmdemo.plansinstr.core.model.events.CheckOneAuditEvent;
 import org.krmdemo.plansinstr.core.model.events.PositionsAuditEvent;
-import org.krmdemo.plansinstr.core.model.events.SweepAuditEvent;
+import org.krmdemo.plansinstr.core.model.events.SweptAmountAuditEvent;
 import org.krmdemo.plansinstr.core.model.events.UnknownAuditEvent;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +37,7 @@ class AuditEventJsonTest {
                 BalanceAuditEvent.fetched(at(2), checked, amt("730.25")),
                 PositionsAuditEvent.fetched(at(3), AuditStatus.HIGH_BALANCE, amt("2500.00"), amt("10000.00")),
                 CheckHighAuditEvent.passed(at(4)),
-                SweepAuditEvent.swept(at(5), AuditStatus.CHECK_HIGH_PASSED)));
+                new SweptAmountAuditEvent(AuditEvent.Timeline.at(at(5)), AuditStatus.SWEPT_OUT, amt("230.25"), null)));
 
         PlanExecution back = json.readValue(json.writeValueAsString(out), PlanExecution.class);
 
@@ -45,6 +45,7 @@ class AuditEventJsonTest {
         assertEquals(back, back.replay());
         assertEquals("7500.00", back.sweptOutMax().toPlainString());
         assertEquals(AuditStatus.SWEPT_OUT, back.auditStatus());
+        assertEquals("230.25", back.sweptAmt().toPlainString());
     }
 
     @Test

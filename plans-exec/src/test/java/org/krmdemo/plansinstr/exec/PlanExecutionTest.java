@@ -10,7 +10,8 @@ import org.krmdemo.plansinstr.core.model.events.CheckLowAuditEvent;
 import org.krmdemo.plansinstr.core.model.events.CheckOneAuditEvent;
 import org.krmdemo.plansinstr.core.model.events.DataAuditEvent;
 import org.krmdemo.plansinstr.core.model.events.PositionsAuditEvent;
-import org.krmdemo.plansinstr.core.model.events.SweepAuditEvent;
+import org.krmdemo.plansinstr.core.model.events.SweptAmountAuditEvent;
+import org.krmdemo.plansinstr.core.model.enums.MoneyMoveStage;
 import org.krmdemo.plansinstr.core.model.events.UnknownAuditEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,7 +88,7 @@ class PlanExecutionTest {
         AuditEvent check = positioned.auditStatus() == AuditStatus.LOW_BALANCE
                 ? CheckLowAuditEvent.passed(at(4)) : CheckHighAuditEvent.passed(at(4));
         PlanExecution passed = check.applyTo(positioned);
-        return SweepAuditEvent.swept(at(5), passed.auditStatus()).applyTo(passed);
+        return SweptAmountAuditEvent.calculated(at(5), passed).applyTo(passed);
     }
 
     private static List<AuditStatus> statuses(PlanExecution execution) {
@@ -114,6 +115,49 @@ class PlanExecutionTest {
         assertEquals(List.of(AuditStatus.CHECK_ONE_PASSED, AuditStatus.HIGH_BALANCE, AuditStatus.HIGH_BALANCE,
                 AuditStatus.CHECK_HIGH_PASSED, AuditStatus.SWEPT_OUT), statuses(out));
         assertEquals(AuditStatus.SWEPT_OUT, atThreshold.auditStatus());   // balance ≥ T
+    }
+
+    /** The saga up to the branch check, with the given balance and market value. */
+    private static PlanExecution checkedBranch(String balance, String marketValue) {
+        PlanExecution checked = checkedOne();
+        PlanExecution split = BalanceAuditEvent.fetched(at(2), checked, amt(balance)).applyTo(checked);
+        PlanExecution positioned = PositionsAuditEvent.fetched(at(3), split.auditStatus(), amt(marketValue), MOVE_MAX)
+                .applyTo(split);
+        AuditEvent check = positioned.auditStatus() == AuditStatus.LOW_BALANCE
+                ? CheckLowAuditEvent.passed(at(4)) : CheckHighAuditEvent.passed(at(4));
+        return check.applyTo(positioned);
+    }
+
+    @Test
+    @DisplayName("the swept amount follows Cash-Sweep-Math with one threshold, and forwards to the money move")
+    void sweptAmount() {
+        SweptAmountAuditEvent full = SweptAmountAuditEvent.calculated(at(5), checkedBranch("400.00", "2500.00"));
+        SweptAmountAuditEvent partial = SweptAmountAuditEvent.calculated(at(5), checkedBranch("100.00", "250.00"));
+        SweptAmountAuditEvent out = SweptAmountAuditEvent.calculated(at(5), checkedBranch("730.25", "2500.00"));
+
+        assertEquals(AuditStatus.SWEPT_IN, full.status());
+        assertEquals(amt("100.00"), full.sweptAmt());        // Swept In Full: T − x
+        assertEquals(amt("250.00"), partial.sweptAmt());     // Swept In Partial: all of A, still short
+        assertEquals(AuditStatus.SWEPT_OUT, out.status());
+        assertEquals(amt("230.25"), out.sweptAmt());         // Swept Out: x − T
+        assertEquals(List.of(MoneyMoveStage.TRADE_SWEPT_IN, MoneyMoveStage.TRANSFER_SWEPT_IN), full.forwardedTo());
+        assertEquals(List.of(MoneyMoveStage.TRANSFER_SWEPT_OUT, MoneyMoveStage.TRADE_SWEPT_OUT), out.forwardedTo());
+        assertEquals(amt("230.25"), out.applyTo(checkedBranch("730.25", "2500.00")).sweptAmt());
+    }
+
+    @Test
+    @DisplayName("Swept In Zero and Swept Out Overflow ground the branch, with no amount and no money move")
+    void sweptAmountFailures() {
+        SweptAmountAuditEvent zero = SweptAmountAuditEvent.calculated(at(5), checkedBranch("400.00", "0"));
+        SweptAmountAuditEvent overflow = SweptAmountAuditEvent.calculated(at(5), checkedBranch("50000.00", "2500.00"));
+
+        assertEquals(AuditStatus.CHECK_LOW_FAILED, zero.status());
+        assertTrue(zero.error().startsWith("Swept In Zero"), zero.error());
+        assertEquals(AuditStatus.CHECK_HIGH_FAILED, overflow.status());   // 49500 > L = 7500
+        assertTrue(overflow.error().startsWith("Swept Out Overflow"), overflow.error());
+        assertNull(overflow.sweptAmt());
+        assertEquals(List.of(), overflow.forwardedTo());
+        assertThrows(IllegalStateException.class, () -> SweptAmountAuditEvent.calculated(at(5), checkedOne()));
     }
 
     @Test
@@ -226,7 +270,7 @@ class PlanExecutionTest {
             case CheckAuditEvent check -> check.eventType() + " passed";
             case BalanceAuditEvent(var timeline, var status, var balance, var error) -> "balance " + balance;
             case PositionsAuditEvent positions -> "positions " + positions.sweptInMax() + "/" + positions.sweptOutMax();
-            case SweepAuditEvent(var timeline, var status, var error) -> status.name();
+            case SweptAmountAuditEvent(var timeline, var status, var sweptAmt, var error) -> status + " " + sweptAmt;
             case UnknownAuditEvent(var raw) -> "unknown " + raw.get("__eventType__");
         };
     }
@@ -240,7 +284,7 @@ class PlanExecutionTest {
         assertEquals("balance 1.00", describe(BalanceAuditEvent.fetched(at(1), checkedOne(), amt("1.00"))));
         assertEquals("positions 2.00/8.00",
                 describe(PositionsAuditEvent.fetched(at(1), AuditStatus.LOW_BALANCE, amt("2.00"), amt("10.00"))));
-        assertEquals("SWEPT_IN", describe(SweepAuditEvent.swept(at(1), AuditStatus.CHECK_LOW_PASSED)));
+        assertEquals("SWEPT_IN 100.00", describe(runSaga(scheduled(), "400.00").auditEvents().getLast()));
         assertEquals("unknown FX_RATE", describe(new UnknownAuditEvent(Map.of("__eventType__", "FX_RATE"))));
         assertTrue(BalanceAuditEvent.fetched(at(1), checkedOne(), amt("1.00")) instanceof DataAuditEvent);
     }

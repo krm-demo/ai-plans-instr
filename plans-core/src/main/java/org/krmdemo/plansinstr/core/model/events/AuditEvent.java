@@ -26,7 +26,8 @@ import java.util.Objects;
  *       market value, hence {@code sweptInMax} and {@code sweptOutMax});</li>
  *   <li>{@link CheckAuditEvent}: the check retrievers, which fetch nothing and only validate; a failed check
  *       grounds the saga: {@link CheckOneAuditEvent}, {@link CheckLowAuditEvent}, {@link CheckHighAuditEvent};</li>
- *   <li>{@link SweepAuditEvent}: the money move that ends the saga;</li>
+ *   <li>{@link SweptAmountAuditEvent}: the end of the cash sweep: the swept amount, calculated, and
+ *       {@code SWEPT_IN} / {@code SWEPT_OUT}, which forward the execution to the money move;</li>
  *   <li>{@link UnknownAuditEvent}: a type this build does not know, kept as it was read.</li>
  * </ul>
  *
@@ -53,9 +54,9 @@ import java.util.Objects;
         @JsonSubTypes.Type(PositionsAuditEvent.class),
         @JsonSubTypes.Type(CheckLowAuditEvent.class),
         @JsonSubTypes.Type(CheckHighAuditEvent.class),
-        @JsonSubTypes.Type(SweepAuditEvent.class)})
+        @JsonSubTypes.Type(SweptAmountAuditEvent.class)})
 @JsonPropertyOrder(AuditEvent.TYPE_PROPERTY)
-public sealed interface AuditEvent permits DataAuditEvent, CheckAuditEvent, SweepAuditEvent, UnknownAuditEvent {
+public sealed interface AuditEvent permits DataAuditEvent, CheckAuditEvent, SweptAmountAuditEvent, UnknownAuditEvent {
 
     String TYPE_PROPERTY = "__eventType__";
 

@@ -3,7 +3,7 @@
 Runs plan executions: polls due `PlanExecution` rows from Postgres, runs them through saga
 stages of retrievers, and stores the result. The retrievers live here: the data retrievers
 `BalanceRetriever` and `PositionsRetriever`, the check retrievers `CheckOneRetriever`,
-`CheckLowRetriever` and `CheckHighRetriever`, and `SweepRetriever`. `PlanInstructions`,
+`CheckLowRetriever` and `CheckHighRetriever`, and `SweptAmountRetriever` (calculates `sweptAmt`). `PlanInstructions`,
 `PlanExecution`, `AuditStatus` and the sealed `AuditEvent` hierarchy (one record per retriever,
 e.g. `BalanceAuditEvent`) live in `plans-core`: see
 [model-spec.md §4](../plans-core/docs/model-spec.md#4-auditevent-plans-core-modelevents).
