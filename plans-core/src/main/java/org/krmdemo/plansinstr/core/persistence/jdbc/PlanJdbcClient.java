@@ -144,19 +144,17 @@ public class PlanJdbcClient {
 
     /** The plan as it is stored: without the fields that the envelope carries. */
     private static PlanInstructions payloadOf(PlanInstructions p) {
-        return new PlanInstructions(null, p.planType(), p.planStatus(), p.userId(), p.ddaAccInfo(),
-                p.invAccInfo(), p.currency(), p.thresholdInfo(), p.restInfo(), null, null, null);
+        return p.toBuilder().planId(null).createdAt(null).updatedAt(null).version(null).build();
     }
 
     /** The stored plan with the envelope's fields; the timestamps are UTC. */
     private static PlanInstructions toPlan(VersionedEntity<PlanInstructions> entity) {
         PlanInstructions p = entity.payload();
-        return new PlanInstructions(
-                entity.id(),
-                p.planType(), p.planStatus(), p.userId(), p.ddaAccInfo(), p.invAccInfo(),
-                p.currency(), p.thresholdInfo(), p.restInfo(),
-                LocalDateTime.ofInstant(entity.createdAt(), ZoneOffset.UTC),
-                LocalDateTime.ofInstant(entity.lastUpdatedAt(), ZoneOffset.UTC),
-                (long) entity.version());
+        return p.toBuilder()
+                .planId(entity.id())
+                .createdAt(LocalDateTime.ofInstant(entity.createdAt(), ZoneOffset.UTC))
+                .updatedAt(LocalDateTime.ofInstant(entity.lastUpdatedAt(), ZoneOffset.UTC))
+                .version((long) entity.version())
+                .build();
     }
 }

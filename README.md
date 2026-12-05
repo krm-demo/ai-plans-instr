@@ -37,9 +37,10 @@ of [krm-demo/core-utils](https://github.com/krm-demo/core-utils); see [docs/test
 pom.xml                         parent: versions, Maven Central release profile
 plans-core/                     the library (goes to Maven Central), org.krmdemo.plansinstr.core
   model/                        PlanInstructions, DdaAccInfo, InvAccInfo, ThresholdsInfo, RestInfo,
-                                RuntimeInfo, PlanSearchCriteria, PlanApi, PlanExecution
-  model/enums/                  PlanType, PlanStatus, AuditStatus
-  model/events/                 AuditEvent, UnknownAuditEvent
+                                RuntimeInfo, PlanSearchCriteria, PlanApi, PlanExecution, PlanFrequency,
+                                TimeSlot (records with Lombok builders; JSON by Jackson)
+  model/enums/                  PlanType, PlanStatus, AuditStatus, MoneyMoveStage
+  model/events/                 AuditEvent (sealed: one record per retriever), UnknownAuditEvent
   persistence/UuidV7Generator   time-ordered ids
   docs/                         domain.md (the domain), model-spec.md (the model), audit-status/ (the state machine)
   persistence/jdbc/             Postgres (Spring JdbcClient, no JPA):
@@ -136,6 +137,7 @@ Without the variable the workflow runs only the local databases. Optional: `MANU
   "invAccInfo": { "invAccNum": "456", "occdCode": "X" },
   "currency": "USD",
   "thresholdInfo": { "thresholdMin": 10, "thresholdMax": 500, "nominalMin": 5, "nominalMax": 100 },
+  "planFrequency": { "kind": "WEEKLY", "dayOfWeek": "MONDAY", "timeSlot": 5 },
   "restInfo": {
     "userAgent": "my-first-test/1.0",
     "timestamp": "2026-11-14T14:30:12.481Z",

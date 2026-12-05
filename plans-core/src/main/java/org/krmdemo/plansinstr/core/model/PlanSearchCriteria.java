@@ -2,6 +2,7 @@ package org.krmdemo.plansinstr.core.model;
 
 import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
 import org.krmdemo.plansinstr.core.model.enums.PlanType;
+import lombok.Builder;
 import java.time.LocalDateTime;
 import java.util.Currency;
 import java.util.Set;
@@ -21,6 +22,7 @@ import java.util.Set;
  * @param limit         page size; defaults to 50, capped at 500
  * @param offset        number of rows to skip; defaults to 0
  */
+@Builder(toBuilder = true)
 public record PlanSearchCriteria(
         String userId,
         Set<PlanType> planTypes,

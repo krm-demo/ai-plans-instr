@@ -3,6 +3,7 @@ package org.krmdemo.plansinstr.exec;
 import org.krmdemo.plansinstr.core.model.DdaAccInfo;
 import org.krmdemo.plansinstr.core.model.InvAccInfo;
 import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.model.PlanFrequency;
 import org.krmdemo.plansinstr.core.model.PlanInstructions;
 import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
 import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
@@ -26,7 +27,7 @@ final class TestPlans {
                 new DdaAccInfo("123", "B1"), new InvAccInfo("456", "X"),
                 Currency.getInstance("USD"),
                 new ThresholdsInfo(null, thresholdMax == null ? null : new BigDecimal(thresholdMax), null, null),
-                null, null, null, 3L);
+                PlanFrequency.daily(7), null, null, null, 3L);
     }
 
     static PlanExecution scheduled() {

@@ -1,6 +1,6 @@
 # TODO
 
-What is open in ai-plans-instr, as of 4 Dec 2026. Everything else is merged on `main` (PRs up to #17, no open PRs)
+What is open in ai-plans-instr, as of 5 Dec 2026. Everything else is merged on `main` (PRs up to #29)
 and green: https://krm-demo.github.io/ai-plans-instr/main/. Remove an item when it is done.
 
 ## 1. Where the database migrations live (decides 2 and 3)
@@ -65,6 +65,35 @@ Next:
   calculating the dashboard's timing from the events instead of the mock inventing it. Out of scope: the money
   move (TradeSweptIn + TransferSweptIn, TransferSweptOut + TradeSweptOut) after `SWEPT_IN` / `SWEPT_OUT`. Open:
   whether the balance split follows plans-math's zones (model-spec §7).
+- **Next, agreed 5 Dec 2026, in this order:**
+  1. **Layout snapshots in JUnit** (`SseLivePageSnapshotsTest`): scenarios of test data in the real model
+     (`PlanExecution` with `AuditEvent`s, timelines and attempts; a fixed clock): `all-statuses` (every
+     `AuditStatus`, plus scheduled and running), `amounts` (Swept In Full / Partial / Zero, Swept Out / Overflow,
+     *x* = *T*, a negative balance, $0.01 … $1,000,000), `timing` (0–3 retries, a long throttle, a timeout, a
+     failure in the first second), `many-rows` (200). Each renders the real template, CSS and JS into a
+     self-contained `target/sse-live-page/<scenario>.html` (the snapshot inlined, no `EventSource`), with all four
+     views, plus a `contact-sheet.html` with the four views one under the other; CI publishes them next to the
+     reports. PNGs by a script (headless Chrome over the DevTools protocol), not in JUnit. `ExecutionView` then
+     calculates the timing from the events (above), so the page does not change when real data comes.
+  2. **The rename**: the page is `sse-live-page` (as its template, CSS and JS): `GET /sse-live-page`, the stream
+     `GET /sse-live-page/events`, `/` redirects there; `DashboardController` → `SseLivePageController`. Several
+     dashboards can then live under one sub-domain. Main, Amount-Scale, Time-Line and State-chart are its four views.
+  3. **The time slot as the 2nd column** of every plans-table view: `2026-DEC-05 (Sat) #5` (calculated from
+     `scheduledAt`, UTC), which run of the plan the
+     row is (the plan id is the 1st, the audit status the 3rd); the offset in the slot (`47:12`) in small print or a
+     tooltip. Time-Line: maybe an even/odd background of the slots (to try in the snapshots).
+- **The time range in the header** (the owner's idea, 5 Dec 2026; to be tried in the snapshots first):
+  - by default the whole page shows all executions of the **last week until now, live**;
+  - a **range splitter** (a bar with two movable boundaries, the bar itself movable), with a calendar control on
+    each side, and presets: last week (the default), last 10 days, last month, last 3 days, last day, last hour,
+    last 15 minutes, last 5 minutes; and one way back to the default;
+  - **right boundary open** (until now): after the first frame, the SSE events keep coming and the range moves on
+    with the clock; **right boundary fixed**: a static page: only the first frame (the snapshot) is sent, no events
+    after it;
+  - a change of the range is a `POST` (the endpoint exists, for the session): the server answers with a new first
+    frame at the new range, and every event after it is filtered by that range.
+- **Records in the other modules** (`plans-exec`, `plans-dashboard`): the same review as plans-core (Lombok
+  builders, Jackson, JavaDoc with links to the docs).
 - Feed it from the test bank's December calendar instead of random amounts.
 - Real executions: the timing of the `AuditEvent`s (above);
   `plans-exec` publishes `ExecutionView`s; with several replicas, fan out by Postgres `LISTEN/NOTIFY` (no sticky

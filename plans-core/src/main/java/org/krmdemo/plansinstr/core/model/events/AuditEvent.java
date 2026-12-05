@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
+import lombok.Builder;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -119,6 +120,7 @@ public sealed interface AuditEvent permits DataAuditEvent, CheckAuditEvent, Swep
      * @param exchangeBegin the HTTP call to the retriever's service starts
      * @param attemptEnd    the attempt ends: an answer, an error or the HTTP timeout
      */
+    @Builder(toBuilder = true)
     record Attempt(Instant attemptBegin, Instant exchangeBegin, Instant attemptEnd) {
 
         public Attempt {
@@ -157,6 +159,7 @@ public sealed interface AuditEvent permits DataAuditEvent, CheckAuditEvent, Swep
      * @param processingEnd   the event is ready: the last attempt ended, or the pipeline gave up
      * @param attempts        at least one, in time order, all inside {@code [processingBegin, processingEnd]}
      */
+    @Builder(toBuilder = true)
     record Timeline(Instant processingBegin, Instant processingEnd, List<Attempt> attempts) {
 
         public Timeline {

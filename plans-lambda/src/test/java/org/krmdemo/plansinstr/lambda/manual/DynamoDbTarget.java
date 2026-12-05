@@ -197,8 +197,7 @@ final class DynamoDbTarget implements BenchTarget {
     // ---------------------------------------------------------------- mapping
 
     private Map<String, AttributeValue> item(PlanInstructions p, UUID id, Instant created, Instant updated, int version) {
-        PlanInstructions payload = new PlanInstructions(null, p.planType(), p.planStatus(), p.userId(),
-                p.ddaAccInfo(), p.invAccInfo(), p.currency(), p.thresholdInfo(), p.restInfo(), null, null, null);
+        PlanInstructions payload = p.toBuilder().planId(null).createdAt(null).updatedAt(null).version(null).build();
         Map<String, AttributeValue> item = new HashMap<>();
         item.put("id", s(id.toString()));
         item.put("version", n(version));
@@ -215,12 +214,12 @@ final class DynamoDbTarget implements BenchTarget {
     private PlanInstructions toPlan(Map<String, AttributeValue> item) {
         String payloadJson = EnhancedDocument.fromAttributeValueMap(item.get("payload").m()).toJson();
         PlanInstructions p = json.readValue(payloadJson, PlanInstructions.class);
-        return new PlanInstructions(UUID.fromString(item.get("id").s()),
-                p.planType(), p.planStatus(), p.userId(), p.ddaAccInfo(), p.invAccInfo(),
-                p.currency(), p.thresholdInfo(), p.restInfo(),
-                LocalDateTime.ofInstant(Instant.parse(item.get("createdAt").s()), ZoneOffset.UTC),
-                LocalDateTime.ofInstant(Instant.parse(item.get("lastUpdatedAt").s()), ZoneOffset.UTC),
-                Long.parseLong(item.get("version").n()));
+        return p.toBuilder()
+                .planId(UUID.fromString(item.get("id").s()))
+                .createdAt(LocalDateTime.ofInstant(Instant.parse(item.get("createdAt").s()), ZoneOffset.UTC))
+                .updatedAt(LocalDateTime.ofInstant(Instant.parse(item.get("lastUpdatedAt").s()), ZoneOffset.UTC))
+                .version(Long.parseLong(item.get("version").n()))
+                .build();
     }
 
     private static Map<String, AttributeValue> key(UUID id) {

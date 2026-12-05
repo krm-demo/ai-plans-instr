@@ -1,6 +1,7 @@
 package org.krmdemo.plansinstr.core.model.events;
 
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import lombok.Builder;
 import lombok.With;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
@@ -13,6 +14,7 @@ import java.util.Objects;
  * <p>Statuses: {@code CHECK_HIGH_PASSED}, {@code CHECK_HIGH_FAILED}, {@code CHECK_HIGH_TIMEOUT}. Produced by {@code CheckHighRetriever}.
  */
 @JsonTypeName("CHECK_HIGH")
+@Builder(toBuilder = true)
 public record CheckHighAuditEvent(@With Timeline timeline, AuditStatus status, String error) implements CheckAuditEvent {
 
     public CheckHighAuditEvent {

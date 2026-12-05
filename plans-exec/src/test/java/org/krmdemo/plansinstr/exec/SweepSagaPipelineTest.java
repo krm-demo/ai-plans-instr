@@ -56,7 +56,7 @@ class SweepSagaPipelineTest {
         SweepSagaPostgresPoller poller = new SweepSagaPostgresPoller(store, properties, scheduler);
         return new SweepSagaPipeline(poller, stages, store,
                 planId -> Optional.ofNullable(currentPlan.get()),
-                finished -> Optional.ofNullable(nextRunIn).map(d -> finished.scheduledAt().plus(d)),
+                (finished, current) -> Optional.ofNullable(nextRunIn).map(d -> finished.scheduledAt().plus(d)),
                 properties, scheduler, clock);
     }
 

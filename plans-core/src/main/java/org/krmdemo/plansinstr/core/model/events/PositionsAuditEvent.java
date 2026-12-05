@@ -2,6 +2,7 @@ package org.krmdemo.plansinstr.core.model.events;
 
 import org.krmdemo.plansinstr.core.model.PlanExecution;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import lombok.Builder;
 import lombok.With;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -27,6 +28,7 @@ import java.util.Objects;
  * @param moneyMoveMax the total ({@code TOTAL_MONEY_MOVE_MAX}) the limit {@code sweptOutMax} is taken from
  */
 @JsonTypeName("POSITIONS")
+@Builder(toBuilder = true)
 public record PositionsAuditEvent(@With Timeline timeline, AuditStatus status, BigDecimal marketValue,
                                   BigDecimal moneyMoveMax, String error) implements DataAuditEvent {
 

@@ -1,6 +1,7 @@
 package org.krmdemo.plansinstr.core.model.events;
 
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import lombok.Builder;
 import lombok.With;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
@@ -13,6 +14,7 @@ import java.util.Objects;
  * <p>Statuses: {@code CHECK_ONE_PASSED}, {@code CHECK_ONE_FAILED}, {@code CHECK_ONE_TIMEOUT}. Produced by {@code CheckOneRetriever}.
  */
 @JsonTypeName("CHECK_ONE")
+@Builder(toBuilder = true)
 public record CheckOneAuditEvent(@With Timeline timeline, AuditStatus status, String error) implements CheckAuditEvent {
 
     public CheckOneAuditEvent {

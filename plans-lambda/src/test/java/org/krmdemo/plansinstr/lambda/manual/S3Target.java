@@ -195,16 +195,14 @@ final class S3Target implements BenchTarget {
     }
 
     private String body(PlanInstructions p) {
-        return json.writeValueAsString(new PlanInstructions(null, p.planType(), p.planStatus(), p.userId(),
-                p.ddaAccInfo(), p.invAccInfo(), p.currency(), p.thresholdInfo(), p.restInfo(), null, null, null));
+        return json.writeValueAsString(p.toBuilder().planId(null).createdAt(null).updatedAt(null).version(null).build());
     }
 
     private static PlanInstructions withSystemFields(PlanInstructions p, UUID id, Instant created, Instant updated,
                                                      long version) {
-        return new PlanInstructions(id, p.planType(), p.planStatus(), p.userId(), p.ddaAccInfo(), p.invAccInfo(),
-                p.currency(), p.thresholdInfo(), p.restInfo(),
-                LocalDateTime.ofInstant(created, ZoneOffset.UTC),
-                LocalDateTime.ofInstant(updated, ZoneOffset.UTC),
-                version);
+        return p.toBuilder().planId(id)
+                .createdAt(LocalDateTime.ofInstant(created, ZoneOffset.UTC))
+                .updatedAt(LocalDateTime.ofInstant(updated, ZoneOffset.UTC))
+                .version(version).build();
     }
 }

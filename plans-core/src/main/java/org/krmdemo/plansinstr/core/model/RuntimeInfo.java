@@ -1,5 +1,6 @@
 package org.krmdemo.plansinstr.core.model;
 
+import lombok.Builder;
 import java.time.Instant;
 
 /**
@@ -10,6 +11,7 @@ import java.time.Instant;
  * @param buildNumber  build of the Lambda that handled the request, e.g. {@code 42-1a2b3c4}
  *                     (CI run number and short commit id)
  */
+@Builder(toBuilder = true)
 public record RuntimeInfo(
         String fullHostName,
         Instant startedAt,
