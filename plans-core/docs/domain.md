@@ -36,7 +36,7 @@ Everything here is a demo ("krm-demo"): ideas tried in the open, with no tie to 
 | plan execution | one run of a plan: the saga state, with a frozen copy of the plan | `PlanExecution` |
 | retriever | one call the pipeline makes to an outside service (or to nothing, for the split); returns exactly one event type | `Retriever<E>` |
 | audit event | the result of one exchange with a retriever, applied to the execution and kept in it | `AuditEvent` |
-| attempt | one try of a retriever with retries; an event holds all its attempts *(planned)* | `attempts[*]` |
+| timeline, attempt | when the pipeline began and ended an exchange with a retriever, and each try of it; in the base of every event | `AuditEvent.Timeline`, `AuditEvent.Attempt` |
 | audit status | where the execution is in its state machine | `AuditStatus` |
 | grounded | failed for good: never claimed again; the plan needs a human (⏚ on the diagrams) | `AuditStatus.FAILED_STATUSES` |
 | saga, stage | the execution's steps; each stage runs retrievers and folds their events into the execution | `SweepSagaPipeline`, `SweepSagaStage` |
@@ -106,9 +106,10 @@ ends in an `AuditEvent`, applied to the execution and kept in `auditEvents`:
 Rules:
 - **The first failure sticks.** A failed or timed-out step grounds the execution; later stages are skipped; it is
   never claimed again.
-- **Retries** belong to a retriever: one event holds all its **attempts**, each with `attemptBegin`,
-  `exchangeBegin`, `attemptEnd`, and the event its `processingBegin` / `processingEnd` *(planned; today a call has
-  a timeout and no retries)*. A throttle may make an attempt wait before its exchange.
+- **Timeline**: every event has one (`AuditEvent.Timeline`): `processingBegin`, `processingEnd` and its
+  **attempts** (`attemptBegin`, `exchangeBegin`, `attemptEnd`). The stage measures it. A throttle may make an
+  attempt wait before its exchange; a retriever with retries adds an attempt per try *(retries: planned; today a
+  call has a timeout, one attempt, no retry)*.
 - **Checkpoints** after each stage: the version is checked (optimistic locking) and the lease extended.
 - **Unknown events**: an event of a type this worker does not know is kept as it is, and the worker leaves the
   execution to a newer one.

@@ -3,6 +3,7 @@ package org.krmdemo.plansinstr.exec.model.events;
 import org.krmdemo.plansinstr.core.model.PlanExecution;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
 import org.krmdemo.plansinstr.core.model.events.AuditEvent;
+import org.krmdemo.plansinstr.core.model.events.AuditEvent.Timeline;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 import java.time.Instant;
@@ -19,10 +20,10 @@ import java.util.Objects;
  * <p>Register it with the mapper: {@code JsonMapper.builder().registerSubtypes(BalanceEvent.class)}.
  */
 @JsonTypeName("BALANCE")
-public record BalanceEvent(Instant at, AuditStatus status, String error) implements AuditEvent {
+public record BalanceEvent(Timeline timeline, AuditStatus status, String error) implements AuditEvent {
 
     public BalanceEvent {
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(timeline, "timeline");
         Objects.requireNonNull(status, "status");
     }
 
@@ -30,12 +31,18 @@ public record BalanceEvent(Instant at, AuditStatus status, String error) impleme
      * @throws IllegalStateException when {@code input} has no {@code derivedPropOne}
      */
     public static BalanceEvent of(Instant at, PlanExecution input) {
-        return new BalanceEvent(at, AuditStatus.balance(input.derivedPropOne()), null);
+        return new BalanceEvent(Timeline.at(at), AuditStatus.balance(input.derivedPropOne()), null);
     }
 
     /** The failure of the checkpoint {@code from} belongs to (check one, after {@code CHECK_ONE_PASSED}). */
     public static BalanceEvent failed(Instant at, AuditStatus from, Throwable cause) {
-        return new BalanceEvent(at, from.failure(Failures.isTimeout(cause)), String.valueOf(cause));
+        return new BalanceEvent(Timeline.at(at), from.failure(Failures.isTimeout(cause)), String.valueOf(cause));
+    }
+
+    /** This event with the times the stage measured. */
+    @Override
+    public BalanceEvent withTimeline(Timeline timeline) {
+        return new BalanceEvent(timeline, status, error);
     }
 
     @Override

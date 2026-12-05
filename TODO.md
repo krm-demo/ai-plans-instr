@@ -54,10 +54,10 @@ Next:
     (−τ_min [T_min ; T_max] +τ_max); Amount-Scale, the same as bars; Time-Line, only the time bars.
   - **The timing**: scheduled, retries, throttle wait, retry wait, exchange duration, duration, calculated from
     `$.auditEvents[*]`.
-- **Timing in the `AuditEvent`s** (model-spec §4): every event gets `processingBegin`, `processingEnd` and
-  `attempts[*]` (`attemptBegin`, `exchangeBegin`, `attemptEnd`): one attempt per try of a retriever with retries.
-  Then `SweepSagaStage` records them, and `ExecutionView` calculates the dashboard's timing from them instead of
-  the mock inventing it. Open: where A and L come from, the swept amount, and whether the balance split follows
+- **Timing in the `AuditEvent`s** (model-spec §4): done in the model: every event has `timeline`
+  (`processingBegin`, `processingEnd`, `attempts[*]` with `attemptBegin`, `exchangeBegin`, `attemptEnd`), and
+  `SweepSagaStage` measures one attempt per call. Next: retries and throttling (an attempt per try), and
+  `ExecutionView` calculating the dashboard's timing from the events instead of the mock inventing it. Open: where A and L come from, the swept amount, and whether the balance split follows
   plans-math's zones (model-spec §7).
 - Feed it from the test bank's December calendar instead of random amounts.
 - Real executions: the timing of the `AuditEvent`s (above);

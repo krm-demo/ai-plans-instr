@@ -13,6 +13,7 @@ import reactor.core.scheduler.Schedulers;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -20,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import static org.krmdemo.plansinstr.exec.TestData.T0;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SweepSagaStageTest {
@@ -51,6 +53,51 @@ class SweepSagaStageTest {
         long start = System.nanoTime();
         action.run();
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+    }
+
+    @Test
+    @DisplayName("every event gets the timeline the stage measured: one attempt around the retriever call")
+    void timelineIsMeasured() {
+        Instant before = Instant.now();
+        PlanExecution out = stage(1, Duration.ofSeconds(2), List.of(propOne("a", 300, "1"))).apply(input).block();
+        Instant after = Instant.now();
+
+        AuditEvent.Timeline t = out.auditEvents().get(0).timeline();
+        assertEquals(1, t.attempts().size());
+        assertEquals(0, t.retries());
+        AuditEvent.Attempt attempt = t.attempts().get(0);
+        assertTrue(!t.processingBegin().isBefore(before) && !t.processingEnd().isAfter(after), t.toString());
+        assertTrue(Duration.between(attempt.exchangeBegin(), attempt.attemptEnd()).toMillis() >= 290, t.toString());
+        assertEquals(t.processingBegin(), attempt.attemptBegin());
+        assertEquals(t.processingEnd(), attempt.attemptEnd());
+        assertEquals(t.processingEnd(), out.auditEvents().get(0).at());
+    }
+
+    @Test
+    @DisplayName("a timed-out call gets a measured timeline too, ending at the timeout")
+    void timelineOfATimeout() {
+        PlanExecution out = stage(1, Duration.ofMillis(150), List.of(propOne("slow", 1_000, "1"))).apply(input).block();
+
+        AuditEvent event = out.auditEvents().get(0);
+        assertEquals(AuditStatus.CHECK_ONE_TIMEOUT, event.status());
+        long took = Duration.between(event.timeline().processingBegin(), event.timeline().processingEnd()).toMillis();
+        assertTrue(took >= 140 && took < 900, "took " + took + " ms");
+    }
+
+    @Test
+    @DisplayName("a timeline keeps its times in order and has at least one attempt")
+    void timelineIsValidated() {
+        assertThrows(IllegalArgumentException.class, () -> new AuditEvent.Attempt(T0.plusSeconds(1), T0, T0.plusSeconds(2)));
+        assertThrows(IllegalArgumentException.class, () -> new AuditEvent.Timeline(T0, T0.plusSeconds(1), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new AuditEvent.Timeline(T0, T0.plusSeconds(5), List.of(
+                new AuditEvent.Attempt(T0, T0, T0.plusSeconds(3)),
+                new AuditEvent.Attempt(T0.plusSeconds(2), T0.plusSeconds(2), T0.plusSeconds(4)))));   // overlapping attempts
+        assertThrows(IllegalArgumentException.class, () -> new AuditEvent.Timeline(T0, T0.plusSeconds(1), List.of(
+                new AuditEvent.Attempt(T0, T0, T0.plusSeconds(2)))));   // attempt ends after processing
+        assertEquals(2, new AuditEvent.Timeline(T0, T0.plusSeconds(9), List.of(
+                new AuditEvent.Attempt(T0, T0, T0.plusSeconds(1)),
+                new AuditEvent.Attempt(T0.plusSeconds(3), T0.plusSeconds(4), T0.plusSeconds(5)),
+                new AuditEvent.Attempt(T0.plusSeconds(7), T0.plusSeconds(7), T0.plusSeconds(9)))).retries());
     }
 
     @Test

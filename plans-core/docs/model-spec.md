@@ -113,44 +113,53 @@ each type comes from one retriever. The interface is open: the types live next t
 `plans-core`. In JSON the type is `__eventType__`; a type this build does not know is read as
 `UnknownAuditEvent` and written back unchanged.
 
-### Persistent properties: today
+### Persistent properties: the timeline, in the base of every event
 
-| `__eventType__` | Record | Properties | Statuses | Writes into the execution | Retriever |
-| --- | --- | --- | --- | --- | --- |
-| `PROP_ONE` | `PropOneEvent` | `at`, `status`, `value`, `error` | `CHECK_ONE_PASSED`, `CHECK_ONE_FAILED`, `CHECK_ONE_TIMEOUT` | `derivedPropOne` | check one: the initial verification, which reads the balance |
-| `BALANCE` | `BalanceEvent` | `at`, `status`, `error` | `LOW_BALANCE`, `HIGH_BALANCE` (or the check-one failure when there is no threshold) | nothing | `BalanceRetriever`: the split, calls nothing |
-| `PROP_TWO` | `PropTwoEvent` | `at`, `status`, `value`, `error` | `CHECK_LOW_*` or `CHECK_HIGH_*` (`PASSED`, `FAILED`, `TIMEOUT`) | `derivedPropTwo` | the branch check: low or high |
-| `SWEEP` | `SweepEvent` | `at`, `status`, `error` | `SWEPT_IN`, `SWEPT_OUT`, or the branch's failure | nothing | the sweep that ends the saga |
+`AuditEvent` is the base of the hierarchy (an interface: Java records cannot extend a record). It requires
+`timeline()`, so every event type has the record component `Timeline timeline`, and `withTimeline(…)`, with which
+the stage stamps the times it measured. Both nested records are in `AuditEvent`:
 
-`at` is when the retriever produced the event. There are no timing properties beyond it yet, and no attempts:
-`SweepSagaStage` gives each call a timeout, and an exception, a timeout or an empty result becomes the event's
-failure.
-
-### Persistent properties: the timing to add
-
-Every event records its exchange with the retriever. A retriever with retries makes several **attempts** for one
-event, and the event holds all of them. These properties are enough for every bar of the Time-Line:
-
-| Property | On | Meaning |
+| Property | JSON path in an event | Meaning |
 | --- | --- | --- |
-| `processingBegin` | every event | the pipeline starts the exchange with the retriever |
-| `processingEnd` | every event | the event is ready (the last attempt ended, or it gave up) |
-| `attempts[*].attemptBegin` | every attempt | the attempt starts (it may wait for the throttle first) |
-| `attempts[*].exchangeBegin` | every attempt | the call to the retriever's service starts |
-| `attempts[*].attemptEnd` | every attempt | the attempt ends: an answer, an error or a timeout |
+| `timeline.processingBegin` | `$.timeline.processingBegin` | the pipeline starts the exchange with the retriever |
+| `timeline.processingEnd` | `$.timeline.processingEnd` | the event is ready (the last attempt ended, or the pipeline gave up) |
+| `timeline.attempts[*].attemptBegin` | `$.timeline.attempts[*].attemptBegin` | the attempt starts (it may wait for a throttle first) |
+| `timeline.attempts[*].exchangeBegin` | `$.timeline.attempts[*].exchangeBegin` | the call to the retriever's service starts |
+| `timeline.attempts[*].attemptEnd` | `$.timeline.attempts[*].attemptEnd` | the attempt ends: an answer, an error or a timeout |
 
-Example, a `PROP_TWO` with one retry (JSON paths in the `plan_execution` payload; made-up times, the mock does not
-produce events):
+A timeline always has at least one attempt; the attempts are in time order, do not overlap, and lie inside
+`[processingBegin, processingEnd]` (checked by the constructors). Only `UnknownAuditEvent` has no timeline (it keeps
+the JSON it was read from).
+
+`SweepSagaStage` measures it today: processing begins when the stage subscribes to the call, the exchange when the
+retriever is invoked on the stage's scheduler, and everything ends when the event or the failure (an exception, a
+timeout, no result) arrives. One attempt per call: the stage does not retry yet; a retriever with retries will add
+an attempt per try.
+
+### Persistent properties: the event types (`plans-exec`)
+
+| `__eventType__` | Record | Components | Statuses | Writes into the execution | Retriever |
+| --- | --- | --- | --- | --- | --- |
+| `PROP_ONE` | `PropOneEvent` | `timeline`, `status`, `value`, `error` | `CHECK_ONE_PASSED`, `CHECK_ONE_FAILED`, `CHECK_ONE_TIMEOUT` | `derivedPropOne` | check one: the initial verification, which reads the balance |
+| `BALANCE` | `BalanceEvent` | `timeline`, `status`, `error` | `LOW_BALANCE`, `HIGH_BALANCE` (or the check-one failure when there is no threshold) | nothing | `BalanceRetriever`: the split, calls nothing |
+| `PROP_TWO` | `PropTwoEvent` | `timeline`, `status`, `value`, `error` | `CHECK_LOW_*` or `CHECK_HIGH_*` (`PASSED`, `FAILED`, `TIMEOUT`) | `derivedPropTwo` | the branch check: low or high |
+| `SWEEP` | `SweepEvent` | `timeline`, `status`, `error` | `SWEPT_IN`, `SWEPT_OUT`, or the branch's failure | nothing | the sweep that ends the saga |
+
+Example, a `PROP_TWO` with one retry (an element of `$.auditEvents[*]` of the `plan_execution` payload; made-up
+times):
 
 ```json
 {
-  "__eventType__": "PROP_TWO", "status": "CHECK_HIGH_PASSED", "value": 10839.93, "error": null,
-  "processingBegin": "2026-12-02T16:10:06.000Z",
-  "processingEnd":   "2026-12-02T16:10:40.100Z",
-  "attempts": [
-    {"attemptBegin": "2026-12-02T16:10:06.000Z", "exchangeBegin": "2026-12-02T16:10:09.500Z", "attemptEnd": "2026-12-02T16:10:18.590Z"},
-    {"attemptBegin": "2026-12-02T16:10:38.590Z", "exchangeBegin": "2026-12-02T16:10:38.700Z", "attemptEnd": "2026-12-02T16:10:40.100Z"}
-  ]
+  "__eventType__": "PROP_TWO",
+  "timeline": {
+    "processingBegin": "2026-12-02T16:10:06.000Z",
+    "processingEnd":   "2026-12-02T16:10:40.100Z",
+    "attempts": [
+      {"attemptBegin": "2026-12-02T16:10:06.000Z", "exchangeBegin": "2026-12-02T16:10:09.500Z", "attemptEnd": "2026-12-02T16:10:18.590Z"},
+      {"attemptBegin": "2026-12-02T16:10:38.590Z", "exchangeBegin": "2026-12-02T16:10:38.700Z", "attemptEnd": "2026-12-02T16:10:40.100Z"}
+    ]
+  },
+  "status": "CHECK_HIGH_PASSED", "value": 10839.93, "error": null
 }
 ```
 
@@ -161,9 +170,11 @@ produce events):
 | throttle wait of an attempt | `exchangeBegin − attemptBegin` (3.5 s in the first attempt above) |
 | exchange duration of an attempt | `attemptEnd − exchangeBegin` |
 | retry wait | `attempts[i+1].attemptBegin − attempts[i].attemptEnd` (20 s above) |
-| retries of an event | `attempts.length − 1` (1 above); of the execution: the sum over its events |
+| retries of an event | `attempts.size() − 1` (1 above); of the execution: the sum over its events |
 | duration of an event | `processingEnd − processingBegin` |
 | start, end and duration of the execution | the first event's `processingBegin`, the last event's `processingEnd` |
+| `at()` | `timeline.processingEnd` (not written to JSON) |
+| `timeline.retries()` | `attempts.size() − 1` (not written to JSON) |
 | `isFailed()`, `eventType()` | `status`, the `@JsonTypeName` |
 
 `ExecutionView` (the dashboard's record) then computes these from `$.auditEvents[*]` and stops inventing them.

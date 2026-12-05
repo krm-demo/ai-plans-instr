@@ -3,6 +3,7 @@ package org.krmdemo.plansinstr.exec.model.events;
 import org.krmdemo.plansinstr.core.model.PlanExecution;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
 import org.krmdemo.plansinstr.core.model.events.AuditEvent;
+import org.krmdemo.plansinstr.core.model.events.AuditEvent.Timeline;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 import java.math.BigDecimal;
@@ -19,10 +20,10 @@ import java.util.Objects;
  * <p>Register it with the mapper: {@code JsonMapper.builder().registerSubtypes(PropTwoEvent.class)}.
  */
 @JsonTypeName("PROP_TWO")
-public record PropTwoEvent(Instant at, AuditStatus status, BigDecimal value, String error) implements AuditEvent {
+public record PropTwoEvent(Timeline timeline, AuditStatus status, BigDecimal value, String error) implements AuditEvent {
 
     public PropTwoEvent {
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(timeline, "timeline");
         Objects.requireNonNull(status, "status");
         if (status.carriesData()) {
             Objects.requireNonNull(value, "value");
@@ -33,19 +34,25 @@ public record PropTwoEvent(Instant at, AuditStatus status, BigDecimal value, Str
      * @throws IllegalStateException when {@code from} is not {@code LOW_BALANCE} or {@code HIGH_BALANCE}
      */
     public static PropTwoEvent passed(Instant at, AuditStatus from, String value) {
-        return new PropTwoEvent(at, from.checkPassed(), new BigDecimal(value), null);
+        return new PropTwoEvent(Timeline.at(at), from.checkPassed(), new BigDecimal(value), null);
     }
 
     public static PropTwoEvent failed(Instant at, AuditStatus from, String error) {
-        return new PropTwoEvent(at, from.failure(false), null, error);
+        return new PropTwoEvent(Timeline.at(at), from.failure(false), null, error);
     }
 
     public static PropTwoEvent timeout(Instant at, AuditStatus from, String error) {
-        return new PropTwoEvent(at, from.failure(true), null, error);
+        return new PropTwoEvent(Timeline.at(at), from.failure(true), null, error);
     }
 
     public static PropTwoEvent failed(Instant at, AuditStatus from, Throwable cause) {
-        return new PropTwoEvent(at, from.failure(Failures.isTimeout(cause)), null, String.valueOf(cause));
+        return new PropTwoEvent(Timeline.at(at), from.failure(Failures.isTimeout(cause)), null, String.valueOf(cause));
+    }
+
+    /** This event with the times the stage measured. */
+    @Override
+    public PropTwoEvent withTimeline(Timeline timeline) {
+        return new PropTwoEvent(timeline, status, value, error);
     }
 
     @Override

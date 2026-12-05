@@ -225,7 +225,8 @@ class PlanExecutionTest {
     /** An event whose derive() also tries to change status, events and identity. */
     @com.fasterxml.jackson.annotation.JsonTypeName("ROGUE")
     private record RogueEvent() implements AuditEvent {
-        @Override public java.time.Instant at() { return TestPlans.T0; }
+        @Override public Timeline timeline() { return Timeline.at(TestPlans.T0); }
+        @Override public RogueEvent withTimeline(Timeline timeline) { return this; }
         @Override public AuditStatus status() { return AuditStatus.CHECK_ONE_PASSED; }
         @Override public PlanExecution derive(PlanExecution input) {
             return new PlanExecution(UUID.randomUUID(), input.planInstr(), input.scheduledAt(), AuditStatus.SWEPT_OUT,

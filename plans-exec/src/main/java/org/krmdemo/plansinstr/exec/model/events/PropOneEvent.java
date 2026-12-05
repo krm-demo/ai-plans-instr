@@ -4,6 +4,7 @@ import org.krmdemo.plansinstr.core.model.PlanExecution;
 import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
 import org.krmdemo.plansinstr.core.model.events.AuditEvent;
+import org.krmdemo.plansinstr.core.model.events.AuditEvent.Timeline;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 import java.math.BigDecimal;
@@ -20,10 +21,10 @@ import java.util.Objects;
  * <p>Register it with the mapper: {@code JsonMapper.builder().registerSubtypes(PropOneEvent.class)}.
  */
 @JsonTypeName("PROP_ONE")
-public record PropOneEvent(Instant at, AuditStatus status, BigDecimal value, String error) implements AuditEvent {
+public record PropOneEvent(Timeline timeline, AuditStatus status, BigDecimal value, String error) implements AuditEvent {
 
     public PropOneEvent {
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(timeline, "timeline");
         Objects.requireNonNull(status, "status");
         if (status.carriesData()) {
             Objects.requireNonNull(value, "value");
@@ -31,20 +32,26 @@ public record PropOneEvent(Instant at, AuditStatus status, BigDecimal value, Str
     }
 
     public static PropOneEvent passed(Instant at, String value) {
-        return new PropOneEvent(at, AuditStatus.CHECK_ONE_PASSED, new BigDecimal(value), null);
+        return new PropOneEvent(Timeline.at(at), AuditStatus.CHECK_ONE_PASSED, new BigDecimal(value), null);
     }
 
     public static PropOneEvent failed(Instant at, String error) {
-        return new PropOneEvent(at, AuditStatus.CHECK_ONE_FAILED, null, error);
+        return new PropOneEvent(Timeline.at(at), AuditStatus.CHECK_ONE_FAILED, null, error);
     }
 
     public static PropOneEvent timeout(Instant at, String error) {
-        return new PropOneEvent(at, AuditStatus.CHECK_ONE_TIMEOUT, null, error);
+        return new PropOneEvent(Timeline.at(at), AuditStatus.CHECK_ONE_TIMEOUT, null, error);
     }
 
     /** {@code CHECK_ONE_TIMEOUT} for a timeout, {@code CHECK_ONE_FAILED} for anything else. */
     public static PropOneEvent failed(Instant at, Throwable cause) {
         return Failures.isTimeout(cause) ? timeout(at, String.valueOf(cause)) : failed(at, String.valueOf(cause));
+    }
+
+    /** This event with the times the stage measured. */
+    @Override
+    public PropOneEvent withTimeline(Timeline timeline) {
+        return new PropOneEvent(timeline, status, value, error);
     }
 
     @Override

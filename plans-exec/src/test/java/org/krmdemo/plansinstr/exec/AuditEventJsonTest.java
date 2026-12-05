@@ -57,6 +57,26 @@ class AuditEventJsonTest {
     }
 
     @Test
+    @DisplayName("every event writes its timeline: processing begin and end, and every attempt")
+    void timelineIsWritten() {
+        AuditEvent.Timeline timeline = new AuditEvent.Timeline(at(1), at(30), List.of(
+                new AuditEvent.Attempt(at(1), at(3), at(10)),
+                new AuditEvent.Attempt(at(20), at(20), at(30))));
+        AuditEvent event = PropOneEvent.passed(at(1), "730.25").withTimeline(timeline);
+
+        String text = json.writeValueAsString(event);
+        assertTrue(text.contains("\"timeline\":{\"processingBegin\""), text);
+        assertTrue(text.contains("\"attempts\":[{\"attemptBegin\""), text);
+        assertTrue(!text.contains("\"at\""), "at() is calculated, not written: " + text);
+        assertTrue(!text.contains("retries"), "retries() is calculated, not written: " + text);
+
+        AuditEvent back = json.readValue(text, AuditEvent.class);
+        assertEquals(event, back);
+        assertEquals(1, back.timeline().retries());
+        assertEquals(at(30), back.at());
+    }
+
+    @Test
     @DisplayName("an unregistered event type is read as UnknownAuditEvent and written back unchanged")
     void unknownEventIsLossless() {
         String newer = """
@@ -64,7 +84,11 @@ class AuditEventJsonTest {
                  "note":null,"legs":[{"ccy":"EUR"},{"ccy":"USD"}]}""";
         String withUnknown = """
                 {"auditEvents":[
-                  {"__eventType__":"PROP_ONE","at":"2026-11-15T14:00:01Z",
+                  {"__eventType__":"PROP_ONE",
+                   "timeline":{"processingBegin":"2026-11-15T14:00:00Z","processingEnd":"2026-11-15T14:00:01Z",
+                               "attempts":[{"attemptBegin":"2026-11-15T14:00:00Z",
+                                            "exchangeBegin":"2026-11-15T14:00:00.200Z",
+                                            "attemptEnd":"2026-11-15T14:00:01Z"}]},
                    "status":"CHECK_ONE_PASSED","value":730.25},
                   %s
                 ]}""".formatted(newer);
