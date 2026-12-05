@@ -66,15 +66,17 @@ Next:
   move (TradeSweptIn + TransferSweptIn, TransferSweptOut + TradeSweptOut) after `SWEPT_IN` / `SWEPT_OUT`. Open:
   whether the balance split follows plans-math's zones (model-spec §7).
 - **Next, agreed 5 Dec 2026, in this order:**
-  1. **Layout snapshots in JUnit** (`SseLivePageSnapshotsTest`): scenarios of test data in the real model
-     (`PlanExecution` with `AuditEvent`s, timelines and attempts; a fixed clock): `all-statuses` (every
-     `AuditStatus`, plus scheduled and running), `amounts` (Swept In Full / Partial / Zero, Swept Out / Overflow,
-     *x* = *T*, a negative balance, $0.01 … $1,000,000), `timing` (0–3 retries, a long throttle, a timeout, a
-     failure in the first second), `many-rows` (200). Each renders the real template, CSS and JS into a
-     self-contained `target/sse-live-page/<scenario>.html` (the snapshot inlined, no `EventSource`), with all four
-     views, plus a `contact-sheet.html` with the four views one under the other; CI publishes them next to the
-     reports. PNGs by a script (headless Chrome over the DevTools protocol), not in JUnit. `ExecutionView` then
-     calculates the timing from the events (above), so the page does not change when real data comes.
+  1. **Layout snapshots in JUnit**: done for now as pictures. `SseLivePageScenariosTest` takes pictures of four
+     fixed boards (`all-statuses`, `amounts`, `timing`, `many-rows`; `LayoutScenario`, a stopped clock), with every
+     view on a wide screen and on a phone, into the test report on Pages. They are drawn from `ExecutionView`;
+     drawing them from the real model (`PlanExecution` with its `AuditEvent`s) comes with "`ExecutionView`
+     calculates the timing from the events" (above). The pictures show these gaps in the layout (5 Dec 2026), still
+     to be fixed:
+     - Amount-Scale: one linear scale for all rows, so a single $1.2M balance squeezes every row of about $10k onto
+       $0. Options: a log scale, or a scale per row around its threshold band.
+     - Amount-Scale: a plan without `thresholdMin` draws no band at all; it should at least mark T.
+     - Time-Line: the 4th retry of a row is dropped without a sign (3 retry slots), while Main counts 4 retries.
+     - Main: no x, A and L columns (also listed under the agreed layout above).
   2. **The rename**: the page is `sse-live-page` (as its template, CSS and JS): `GET /sse-live-page`, the stream
      `GET /sse-live-page/events`, `/` redirects there; `DashboardController` → `SseLivePageController`. Several
      dashboards can then live under one sub-domain. Main, Amount-Scale, Time-Line and State-chart are its four views.
