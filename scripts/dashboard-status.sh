@@ -2,17 +2,22 @@
 # Tells what the plans dashboard (https://plans-dashboard.krm-demo.org/) runs and which URLs it serves, from its
 # Spring Boot actuator. Only reads: a sleeping dashboard is not woken (use scripts/dashboard-wake-up.sh).
 #
-#   scripts/dashboard-status.sh            build, health and the endpoints, one line each with what it is for
-#   scripts/dashboard-status.sh --raw      the whole /actuator/mappings as JSON (pipe it into jq yourself)
+#   scripts/dashboard-status.sh                 build, health and the endpoints, one line each (method, path, purpose)
+#   scripts/dashboard-status.sh --raw           the whole /actuator/mappings as JSON (pipe it into jq yourself)
+#   scripts/dashboard-status.sh --session <id>  POST / for one SSE session: since when, events sent, the last one
+#                                               (the id is in the page's footer, or in the first event of /events)
+#   scripts/dashboard-status.sh --session new   opens an SSE connection for a few seconds, then asks for its status
 #
 # Exit code 1 when the page does not answer. Needs curl and jq. DASHBOARD_URL=http://localhost:8080/ for a local app.
 
 source "$(dirname "$0")/dashboard-lib.sh"
 
-# What each path is for: the mappings tell the method, the path and the media type, not the purpose.
+# What each endpoint is for: the mappings tell the method, the path and the media type, not the purpose.
+# Keys are "METHOD path" where one path has several methods, else the path alone.
 # Keep in step with DashboardController and application.yml (management.endpoints.web.exposure).
 HELP='{
-  "/":                         "the live page; ?range=hour|day|week|month picks the range, #main|#scale|#timeline|#chart the view",
+  "GET /":                     "the live page (sse-live-page); ?range=hour|day|week|month picks the range, #main|#scale|#timeline|#chart the view",
+  "POST /":                    "the status of one SSE session as JSON: session=<id> (query or form); 400 without it, 404 unknown",
   "/events":                   "Server-Sent Events of the page: a snapshot first, then clock, execution and summary events",
   "/info":                     "build-info and runtime-info of the app, uptime, SSE clients, links (the footer of the page)",
   "/actuator":                 "the links to the actuator endpoints below",
@@ -34,19 +39,34 @@ case "${1:-}" in
       || fail "no /actuator on this build: it is older than the actuator (deploy the newest main)"
     say "  health   $health"
     say ""
-    say "endpoints (GET; from ${DASHBOARD_URL%/}/actuator/mappings):"
+    say "endpoints (from ${DASHBOARD_URL%/}/actuator/mappings):"
     get /actuator/mappings | jq -r --argjson help "$HELP" '
       [ .contexts[].mappings.dispatcherHandlers.webHandler[]
         | (.details.requestMappingConditions // {}) as $c
         | ($c.patterns[0]? // (.predicate | select(startswith("/")))) as $path   # static files: only a predicate
         | select($path != null)
-        | { path: $path,
+        | ($c.methods // [] | if length == 0 then "GET" else join(",") end) as $method
+        | { method: $method, path: $path,
             type: ($c.produces // [] | map(.mediaType) | map(select(startswith("application/vnd.") | not)) | first // ""),
-            help: ($help[$path] // "(no description: add it to HELP in scripts/dashboard-status.sh)") } ]
-      | sort_by((.path | startswith("/actuator")), (.path | startswith("/**") or startswith("/webjars")), .path)
-      | .[] | "  \(.path | . + " " * ([26 - length, 1] | max))\(.help)\(if .type != "" then "  [\(.type)]" else "" end)"'
+            help: ($help["\($method) \($path)"] // $help[$path]
+                   // "(no description: add it to HELP in scripts/dashboard-status.sh)") } ]
+      | sort_by((.path | startswith("/actuator")), (.path | startswith("/**") or startswith("/webjars")), .path, .method)
+      | .[] | "  \(.method | . + " " * ([5 - length, 1] | max))\(.path | . + " " * ([26 - length, 1] | max))\(.help)\(if .type != "" then "  [\(.type)]" else "" end)"'
     ;;
   --raw)  get /actuator/mappings ;;
-  -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+  --session)
+    command -v jq >/dev/null || fail "needs jq: https://jqlang.org/ (brew install jq)"
+    id=${2:-}
+    [ -n "$id" ] || fail "--session needs an id (the page's footer shows it), or 'new'"
+    if [ "$id" = new ]; then
+      # a short SSE connection: its first event (the snapshot) names the session
+      id=$(curl -sN --max-time 4 "${DASHBOARD_URL%/}/events" 2>/dev/null \
+             | sed -n 's/^data:.*"session":"\([0-9a-f-]*\)".*/\1/p' | head -1) || true
+      [ -n "$id" ] || fail "no SSE session: is the dashboard up? (scripts/dashboard-wake-up.sh --status)"
+      say "a new SSE session for 4 seconds: $id"
+    fi
+    curl -sS --max-time 10 -X POST "${DASHBOARD_URL%/}/" --data-urlencode "session=$id" \
+      | jq '.session // .' ;;
+  -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) fail "unknown option $1 (see --help)" ;;
 esac

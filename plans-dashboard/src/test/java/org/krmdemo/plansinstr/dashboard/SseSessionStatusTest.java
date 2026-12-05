@@ -57,6 +57,15 @@ class SseSessionStatusTest {
     }
 
     @Test
+    void theActuatorListsBothMethodsOfTheRoot() {
+        String mappings = client().get().uri("/actuator/mappings").exchange()
+                .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        assertNotNull(mappings);
+        assertTrue(mappings.contains("\"methods\":[\"POST\"]"), "POST / in the mappings");
+        assertTrue(mappings.contains("\"methods\":[\"GET\"]"), "GET / in the mappings");
+    }
+
+    @Test
     void withoutOrWithAnUnknownSession() {
         String missing = client().post().uri("/").exchange()
                 .expectStatus().isBadRequest().expectBody(String.class).returnResult().getResponseBody();
