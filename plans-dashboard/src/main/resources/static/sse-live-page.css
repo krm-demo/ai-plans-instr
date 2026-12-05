@@ -80,10 +80,11 @@ table.main { width: 100%; border-collapse: collapse; font-size: 13px; }
 /* the time slot of the execution (2nd column of the plans-table views): which run of the plan; its offset small */
 .slot { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .slot small { color: var(--muted); font-size: 11px; }
+.label.slot b { font-weight: 500; }   /* a date, not a name: never cut, whatever the slot (#0 … #11) */
 .plan { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
 
 /* ---- 2. Amount-Scale: left edge --min, right edge --max, --steps equal steps between (a gridline and a tick each) ---- */
-#scale { --cols: 230px 150px minmax(0, 1fr) 104px 156px 84px; }
+#scale { --cols: 230px 168px minmax(0, 1fr) 104px 156px 84px; }
 .sc-row { display: grid; grid-template-columns: var(--cols); gap: 12px; align-items: center; min-height: 38px;
   border-bottom: 1px solid #f1f5f9; font-size: 12px; }
 .sc-head { min-height: 28px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }

@@ -122,7 +122,7 @@ enum LayoutScenario {
                     .retry(40).call(20).fail(true).view());                            // timed out after retries
             rows.add(new Run(++n, plan(n, "10000"), now.minusSeconds(300)).view());   // overdue 5 minutes
             rows.add(new Run(++n, plan(n, "10000"), now.plusSeconds(400)).view());
-            rows.add(new Run(++n, plan(n, "10000"), now.plus(Duration.ofHours(2))).view());   // past the right edge
+            rows.add(new Run(++n, plan(n, "10000"), now.plus(Duration.ofHours(8))).view());   // past the right edge, in slot #11
             put(board, rows, now);
         }
     },
