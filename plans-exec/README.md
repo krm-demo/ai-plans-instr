@@ -1,9 +1,12 @@
 # plans-exec
 
 Runs plan executions: polls due `PlanExecution` rows from Postgres, runs them through saga
-stages of retrievers, and stores the result. Retrievers and the `AuditEvent` records live
-here (for now the examples `PropOneEvent` and `PropTwoEvent`); `PlanInstructions`,
-`PlanExecution`, `AuditEvent`, `UnknownAuditEvent` and `AuditStatus` live in `plans-core`.
+stages of retrievers, and stores the result. The retrievers live here: the data retrievers
+`BalanceRetriever` and `PositionsRetriever`, the check retrievers `CheckOneRetriever`,
+`CheckLowRetriever` and `CheckHighRetriever`, and `SweepRetriever`. `PlanInstructions`,
+`PlanExecution`, `AuditStatus` and the sealed `AuditEvent` hierarchy (one record per retriever,
+e.g. `BalanceAuditEvent`) live in `plans-core`: see
+[model-spec.md §4](../plans-core/docs/model-spec.md#4-auditevent-plans-core-modelevents).
 
 ## Related: plans-math (Cash-Sweep-Math)
 

@@ -33,8 +33,11 @@ import java.util.UUID;
  *                       current at that moment.
  * @param scheduledAt    when the run was scheduled
  * @param auditStatus    derived: last status, except that the first failure sticks
- * @param derivedPropOne derived; written by exactly one event type
- * @param derivedPropTwo derived; written by exactly one event type
+ * @param balance        derived: the DDA's balance <i>x</i>, from {@code BalanceAuditEvent}
+ * @param sweptInMax     derived: <i>A</i>, what can come back from the investment account, from
+ *                       {@code PositionsAuditEvent}
+ * @param sweptOutMax    derived: <i>L</i>, what the investment account can still take, from
+ *                       {@code PositionsAuditEvent}
  * @param auditEvents    every event applied so far, in the order applied
  * @param version        optimistic-locking version of the stored row; {@code null} before insert
  */
@@ -43,8 +46,9 @@ public record PlanExecution(
         PlanInstructions planInstr,
         Instant scheduledAt,
         AuditStatus auditStatus,
-        BigDecimal derivedPropOne,
-        BigDecimal derivedPropTwo,
+        BigDecimal balance,
+        BigDecimal sweptInMax,
+        BigDecimal sweptOutMax,
         List<AuditEvent> auditEvents,
         Long version) {
 
@@ -58,15 +62,16 @@ public record PlanExecution(
         Objects.requireNonNull(planInstr, "planInstr");
         Objects.requireNonNull(scheduledAt, "scheduledAt");
         Objects.requireNonNull(auditStatus, "auditStatus");
-        derivedPropOne = numeric18x2("derivedPropOne", derivedPropOne);
-        derivedPropTwo = numeric18x2("derivedPropTwo", derivedPropTwo);
+        balance = numeric18x2("balance", balance);
+        sweptInMax = numeric18x2("sweptInMax", sweptInMax);
+        sweptOutMax = numeric18x2("sweptOutMax", sweptOutMax);
         auditEvents = auditEvents == null ? List.of() : List.copyOf(auditEvents);
     }
 
     /** A new, not yet stored execution of {@code planInstr}. */
     public static PlanExecution schedule(UUID executionId, PlanInstructions planInstr, Instant scheduledAt) {
         return new PlanExecution(executionId, planInstr, scheduledAt, AuditStatus.SCHEDULED,
-                null, null, List.of(), null);
+                null, null, null, List.of(), null);
     }
 
     /**
@@ -84,7 +89,7 @@ public record PlanExecution(
         events.add(event);
         return new PlanExecution(executionId, planInstr, scheduledAt,
                 AuditStatus.merge(auditStatus, incoming),
-                derived.derivedPropOne(), derived.derivedPropTwo(),
+                derived.balance(), derived.sweptInMax(), derived.sweptOutMax(),
                 events, version);
     }
 
@@ -104,7 +109,7 @@ public record PlanExecution(
      */
     public PlanExecution replay() {
         return new PlanExecution(executionId, planInstr, scheduledAt, AuditStatus.SCHEDULED,
-                null, null, List.of(), version).applyAll(auditEvents);
+                null, null, null, List.of(), version).applyAll(auditEvents);
     }
 
     /**
@@ -120,19 +125,19 @@ public record PlanExecution(
     /** For the repository: a copy with the stored row's {@code version}. */
     public PlanExecution withVersion(Long version) {
         return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                derivedPropOne, derivedPropTwo, auditEvents, version);
+                balance, sweptInMax, sweptOutMax, auditEvents, version);
     }
 
-    /** For {@link AuditEvent#derive}: a copy with {@code derivedPropOne} replaced. */
-    public PlanExecution withDerivedPropOne(BigDecimal derivedPropOne) {
+    /** For {@link AuditEvent#derive}: a copy with {@code balance} replaced. */
+    public PlanExecution withBalance(BigDecimal balance) {
         return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                derivedPropOne, derivedPropTwo, auditEvents, version);
+                balance, sweptInMax, sweptOutMax, auditEvents, version);
     }
 
-    /** For {@link AuditEvent#derive}: a copy with {@code derivedPropTwo} replaced. */
-    public PlanExecution withDerivedPropTwo(BigDecimal derivedPropTwo) {
+    /** For {@link AuditEvent#derive}: a copy with {@code sweptInMax} and {@code sweptOutMax} replaced. */
+    public PlanExecution withPositions(BigDecimal sweptInMax, BigDecimal sweptOutMax) {
         return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                derivedPropOne, derivedPropTwo, auditEvents, version);
+                balance, sweptInMax, sweptOutMax, auditEvents, version);
     }
 
     private static BigDecimal numeric18x2(String name, BigDecimal value) {

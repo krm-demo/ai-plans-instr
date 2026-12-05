@@ -43,9 +43,9 @@ public enum AuditStatus {
      */
     SCHEDULED,
     /**
-     * Initial verification passed, and the balance is known.
-     * It is stored as balance − {@link org.krmdemo.plansinstr.core.model.ThresholdsInfo#thresholdMax() T} in {@link PlanExecution#derivedPropOne()}.
-     * Next comes the balance split: {@link #balance(java.math.BigDecimal)}.
+     * Initial verification passed (a check: it fetches nothing).
+     * Next the DDA's balance is fetched ({@link PlanExecution#balance()}), and split by {@link #balance(java.math.BigDecimal)}.
+     * A failed fetch of the balance is still this checkpoint's failure: {@link #CHECK_ONE_FAILED} / {@link #CHECK_ONE_TIMEOUT}.
      */
     CHECK_ONE_PASSED,
     /**
@@ -63,13 +63,13 @@ public enum AuditStatus {
 
     /**
      * The balance is below the threshold {@link org.krmdemo.plansinstr.core.model.ThresholdsInfo#thresholdMax() T}: the Swept-In branch.
-     * Chosen by {@link #balance(java.math.BigDecimal)} when {@link PlanExecution#derivedPropOne()} is negative.
+     * Chosen by {@link #balance(java.math.BigDecimal)} when balance − T is negative; the positions are fetched in it.
      * Low-balance verification runs next; {@link #checkPassed()} leads to {@link #CHECK_LOW_PASSED}.
      */
     LOW_BALANCE,
     /**
      * Low-balance verification passed; the execution is ready to sweep in.
-     * Its result is in {@link PlanExecution#derivedPropTwo()}.
+     * It may use {@link PlanExecution#sweptInMax()} (A), fetched with the positions.
      * {@link #swept()} leads to {@link #SWEPT_IN}.
      */
     CHECK_LOW_PASSED,
@@ -94,13 +94,13 @@ public enum AuditStatus {
 
     /**
      * The balance is at or above the threshold {@link org.krmdemo.plansinstr.core.model.ThresholdsInfo#thresholdMax() T}: the Swept-Out branch.
-     * Chosen by {@link #balance(java.math.BigDecimal)} when {@link PlanExecution#derivedPropOne()} is zero or positive.
+     * Chosen by {@link #balance(java.math.BigDecimal)} when balance − T is zero or positive; the positions are fetched in it.
      * High-balance verification runs next; {@link #checkPassed()} leads to {@link #CHECK_HIGH_PASSED}.
      */
     HIGH_BALANCE,
     /**
      * High-balance verification passed; the execution is ready to sweep out.
-     * Its result is in {@link PlanExecution#derivedPropTwo()}.
+     * It may use {@link PlanExecution#sweptOutMax()} (L), fetched with the positions.
      * {@link #swept()} leads to {@link #SWEPT_OUT}.
      */
     CHECK_HIGH_PASSED,
@@ -191,7 +191,7 @@ public enum AuditStatus {
      * The balance split after {@link #CHECK_ONE_PASSED}: {@link #LOW_BALANCE} when the balance is
      * below the threshold T, {@link #HIGH_BALANCE} otherwise (balance ≥ T).
      *
-     * @param balanceMinusThreshold balance − T, i.e. {@code derivedPropOne}
+     * @param balanceMinusThreshold balance − T (see {@code BalanceAuditEvent})
      * @throws IllegalStateException when it is {@code null} (the plan has no threshold)
      */
     public static AuditStatus balance(BigDecimal balanceMinusThreshold) {

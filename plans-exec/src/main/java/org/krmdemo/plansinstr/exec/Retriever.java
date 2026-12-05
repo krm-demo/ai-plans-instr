@@ -8,6 +8,10 @@ import reactor.core.publisher.Mono;
  * One step of a saga stage. It reads the whole execution and returns its one event type
  * (one-to-one); it never changes the execution.
  *
+ * <p>Two kinds: the data retrievers ({@link BalanceRetriever}, {@link PositionsRetriever}) fetch a value; the check
+ * retrievers ({@link CheckOneRetriever}, {@link CheckLowRetriever}, {@link CheckHighRetriever}) fetch nothing and
+ * only validate. {@link SweepRetriever} moves the money.
+ *
  * <p>Retrievers of one stage all receive the same input, so a retriever that needs another's
  * result belongs to a later stage.
  *
@@ -18,6 +22,14 @@ public interface Retriever<E extends AuditEvent> {
     /** Name for logs; defaults to the class name. */
     default String name() {
         return getClass().getSimpleName();
+    }
+
+    /**
+     * Whether the stage calls this retriever for {@code input}; for example check low only in the Swept-In branch.
+     * Defaults to always.
+     */
+    default boolean appliesTo(PlanExecution input) {
+        return true;
     }
 
     /**

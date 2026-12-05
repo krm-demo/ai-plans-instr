@@ -5,12 +5,11 @@ import org.krmdemo.plansinstr.core.model.PlanInstructions;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
 import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
 import org.krmdemo.plansinstr.core.model.events.UnknownAuditEvent;
-import org.krmdemo.plansinstr.exec.model.events.PropOneEvent;
-import org.krmdemo.plansinstr.exec.model.events.PropTwoEvent;
-import org.krmdemo.plansinstr.exec.model.events.SweepEvent;
+import org.krmdemo.plansinstr.core.model.events.CheckOneAuditEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
 
@@ -39,14 +38,14 @@ class SweepSagaPipelineTest {
     /** The plan instructions "as they are now" in plan_instructions; tests change them. */
     private final AtomicReference<PlanInstructions> currentPlan = new AtomicReference<>(TestData.planInstr("500.00"));
 
-    private final TestRetriever<PropOneEvent> propOne = new TestRetriever<>("propOne", Duration.ZERO,
-            in -> PropOneEvent.passed(T0, "730.25"), (in, e) -> PropOneEvent.failed(T0, e));
-    private final BalanceRetriever balance = new BalanceRetriever(clock);
-    private final TestRetriever<PropTwoEvent> propTwo = new TestRetriever<>("propTwo", Duration.ZERO,
-            in -> PropTwoEvent.passed(T0, in.auditStatus(), in.derivedPropOne().toPlainString()),
-            (in, e) -> PropTwoEvent.failed(T0, in.auditStatus(), e));
-    private final TestRetriever<SweepEvent> sweep = new TestRetriever<>("sweep", Duration.ZERO,
-            in -> SweepEvent.swept(T0, in.auditStatus()), (in, e) -> SweepEvent.failed(T0, in.auditStatus(), e));
+    private final TestRetriever<CheckOneAuditEvent> checkOne = new TestRetriever<>("checkOne", Duration.ZERO,
+            in -> CheckOneAuditEvent.passed(T0), (in, e) -> CheckOneAuditEvent.failed(T0, e));
+    private final BalanceRetriever balance = new BalanceRetriever(in -> Mono.just(new BigDecimal("730.25")), clock);
+    private final PositionsRetriever positions = new PositionsRetriever(
+            in -> Mono.just(new BigDecimal("2500.00")), new BigDecimal("10000.00"), clock);
+    private final CheckLowRetriever checkLow = new CheckLowRetriever(BusinessCheck.passing(), clock);
+    private final CheckHighRetriever checkHigh = new CheckHighRetriever(BusinessCheck.passing(), clock);
+    private final SweepRetriever sweep = new SweepRetriever(in -> Mono.empty(), clock);
 
     @AfterEach
     void tearDown() {
@@ -61,12 +60,16 @@ class SweepSagaPipelineTest {
                 properties, scheduler, clock);
     }
 
-    /** Check one, the balance split, the branch check, the sweep: each needs the one before. */
+    /**
+     * Check one, the balance (it splits), the positions, the branch check (low or high, whichever applies), the sweep:
+     * each needs the one before.
+     */
     private List<SweepSagaStage> allStages() {
         return List.of(
-                new SweepSagaStage("checkOne", List.of(propOne), 4, Duration.ofSeconds(1), scheduler),
+                new SweepSagaStage("checkOne", List.of(checkOne), 1, Duration.ofSeconds(1), scheduler),
                 new SweepSagaStage("balance", List.of(balance), 1, Duration.ofSeconds(1), scheduler),
-                new SweepSagaStage("checkBranch", List.of(propTwo), 4, Duration.ofSeconds(1), scheduler),
+                new SweepSagaStage("positions", List.of(positions), 1, Duration.ofSeconds(1), scheduler),
+                new SweepSagaStage("checkBranch", List.of(checkLow, checkHigh), 2, Duration.ofSeconds(1), scheduler),
                 new SweepSagaStage("sweep", List.of(sweep), 1, Duration.ofSeconds(1), scheduler));
     }
 
@@ -84,11 +87,13 @@ class SweepSagaPipelineTest {
         PlanExecution done = pipeline.execute(claimOne(pipeline)).block();
 
         assertEquals(AuditStatus.SWEPT_OUT, done.auditStatus());           // 730.25 ≥ 500
-        assertEquals(new BigDecimal("230.25"), done.derivedPropOne());     // computed with its own planInstr (500)
-        assertEquals(new BigDecimal("230.25"), done.derivedPropTwo());     // a later stage used stage 1's value
+        assertEquals(new BigDecimal("730.25"), done.balance());           // split with its own planInstr (500)
+        assertEquals(new BigDecimal("2500.00"), done.sweptInMax());
+        assertEquals(new BigDecimal("7500.00"), done.sweptOutMax());
         assertEquals(List.of("insert " + scheduled.executionId(), "checkpoint CHECK_ONE_PASSED",
-                "checkpoint HIGH_BALANCE", "checkpoint CHECK_HIGH_PASSED", "checkpoint SWEPT_OUT",
-                "complete SWEPT_OUT"), store.log.subList(0, 6));
+                "checkpoint HIGH_BALANCE", "checkpoint HIGH_BALANCE", "checkpoint CHECK_HIGH_PASSED",
+                "checkpoint SWEPT_OUT", "complete SWEPT_OUT"), store.log.subList(0, 7));
+        assertEquals(5, done.auditEvents().size());                       // check low did not apply
         assertTrue(store.finished.get(done.executionId()));
 
         PlanExecution next = store.rows.values().stream()
@@ -108,24 +113,26 @@ class SweepSagaPipelineTest {
         PlanExecution done = pipeline.execute(claimOne(pipeline)).block();
 
         assertEquals(AuditStatus.SWEPT_IN, done.auditStatus());
-        assertEquals(new BigDecimal("-69.75"), done.derivedPropOne());
+        assertEquals(new BigDecimal("730.25"), done.balance());
         assertTrue(store.log.contains("checkpoint LOW_BALANCE"), store.log.toString());
     }
 
     @Test
     @DisplayName("stages after the first failure are skipped and the execution is completed as failed")
     void failureSkipsLaterStages() {
-        TestRetriever<PropOneEvent> broken = new TestRetriever<>("broken", Duration.ZERO,
-                in -> { throw new IllegalStateException("503"); }, (in, e) -> PropOneEvent.failed(T0, e));
+        TestRetriever<CheckOneAuditEvent> broken = new TestRetriever<>("broken", Duration.ZERO,
+                in -> { throw new IllegalStateException("503"); }, (in, e) -> CheckOneAuditEvent.failed(T0, e));
+        TestRetriever<CheckOneAuditEvent> later = new TestRetriever<>("later", Duration.ZERO,
+                in -> CheckOneAuditEvent.passed(T0), (in, e) -> CheckOneAuditEvent.failed(T0, e));
         SweepSagaPipeline pipeline = pipeline(List.of(
                 new SweepSagaStage("one", List.of(broken), 1, Duration.ofSeconds(1), scheduler),
-                new SweepSagaStage("two", List.of(propTwo), 1, Duration.ofSeconds(1), scheduler)), null);
+                new SweepSagaStage("two", List.of(later), 1, Duration.ofSeconds(1), scheduler)), null);
         pipeline.schedule(currentPlan.get(), T0).block();
 
         PlanExecution done = pipeline.execute(claimOne(pipeline)).block();
 
         assertEquals(AuditStatus.CHECK_ONE_FAILED, done.auditStatus());
-        assertEquals(0, propTwo.calls.get());
+        assertEquals(0, later.calls.get());
         assertTrue(store.finished.get(done.executionId()));
         assertEquals(1, store.rows.size());   // no next run (policy returned empty)
     }
@@ -150,7 +157,7 @@ class SweepSagaPipelineTest {
                 .applyTo(PlanExecution.schedule(java.util.UUID.randomUUID(), currentPlan.get(), T0));
 
         assertNull(pipeline.execute(withUnknown).block());
-        assertEquals(0, propOne.calls.get());
+        assertEquals(0, checkOne.calls.get());
     }
 
     @Test

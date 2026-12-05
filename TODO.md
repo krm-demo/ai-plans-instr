@@ -56,9 +56,14 @@ Next:
     `$.auditEvents[*]`.
 - **Timing in the `AuditEvent`s** (model-spec §4): done in the model: every event has `timeline`
   (`processingBegin`, `processingEnd`, `attempts[*]` with `attemptBegin`, `exchangeBegin`, `attemptEnd`), and
-  `SweepSagaStage` measures one attempt per call. Next: retries and throttling (an attempt per try), and
-  `ExecutionView` calculating the dashboard's timing from the events instead of the mock inventing it. Open: where A and L come from, the swept amount, and whether the balance split follows
-  plans-math's zones (model-spec §7).
+  `SweepSagaStage` measures one attempt per call; throttle delay, exchange duration and retry delay are calculated
+  (`Attempt.throttleDelay()`, `exchangeDuration()`, `Timeline.retryDelays()`). The events are a sealed hierarchy in
+  `plans-core`, one record per retriever (CheckOne, Balance, Positions, CheckLow, CheckHigh, Sweep), with
+  Lombok's `@With` for `withTimeline`. Next, as the last step: the reactive pipelines (one for the cash-sweep
+  stage, one per retriever for the HTTP timeout, the retries and the throttle, without resilience4j) recording
+  every attempt; only completed events go to the Reactor sink and on to the `SseEmitter`. Then `ExecutionView`
+  calculating the dashboard's timing from the events instead of the mock inventing it. Open: the swept amount,
+  and whether the balance split follows plans-math's zones (model-spec §7).
 - Feed it from the test bank's December calendar instead of random amounts.
 - Real executions: the timing of the `AuditEvent`s (above);
   `plans-exec` publishes `ExecutionView`s; with several replicas, fan out by Postgres `LISTEN/NOTIFY` (no sticky

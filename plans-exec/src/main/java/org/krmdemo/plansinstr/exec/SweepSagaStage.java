@@ -22,6 +22,8 @@ import java.util.function.Function;
  * output with {@code planExecOut = auditEvent.applyTo(planExecOut)}.
  *
  * <ul>
+ *   <li>Only the retrievers that {@linkplain Retriever#appliesTo apply} to the input are called; with none, the
+ *       input passes through unchanged.</li>
  *   <li>{@code maxConcurrency} 1 runs the retrievers one after another; more runs up to that
  *       many at once.</li>
  *   <li>Events are folded in the order the retrievers are listed, not in the order they
@@ -85,6 +87,7 @@ public final class SweepSagaStage implements Function<PlanExecution, Mono<PlanEx
     @Override
     public Mono<PlanExecution> apply(PlanExecution input) {
         return Flux.fromIterable(retrievers)
+                .filter(retriever -> retriever.appliesTo(input))
                 .flatMapSequential(retriever -> call(retriever, input), maxConcurrency)
                 .reduce(input, (execution, event) -> event.applyTo(execution));
     }
