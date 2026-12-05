@@ -1,7 +1,9 @@
 package org.krmdemo.plansinstr.exec;
 
 import org.krmdemo.plansinstr.core.model.PlanExecution;
+import org.krmdemo.plansinstr.core.model.PlanFrequency;
 import org.krmdemo.plansinstr.core.model.PlanInstructions;
+import org.krmdemo.plansinstr.core.model.TimeSlot;
 import org.krmdemo.plansinstr.core.model.enums.PlanStatus;
 import org.krmdemo.plansinstr.core.persistence.UuidV7Generator;
 import reactor.core.Disposable;
@@ -14,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 
 /**
@@ -39,10 +42,30 @@ public final class SweepSagaPipeline implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(SweepSagaPipeline.class.getName());
 
-    /** When to run a plan next, given the finished execution; empty = do not reschedule. */
+    /**
+     * When to run a plan next: the instant of the next execution, given the finished one and the plan instructions
+     * as they are now; empty = do not reschedule. The next execution's {@link TimeSlot} is the slot of that instant,
+     * in the zone of the finished execution's slot.
+     */
     @FunctionalInterface
     public interface NextRunPolicy {
-        Optional<Instant> nextRunAfter(PlanExecution finished);
+        Optional<Instant> nextRunAfter(PlanExecution finished, PlanInstructions current);
+
+        /**
+         * The plan's {@link PlanFrequency} (of the plan instructions as they are now, so a changed frequency applies
+         * from the next run): the next slot after the finished execution's slot, never before the slot in which it
+         * completes ({@link PlanFrequency#next}); inside it, at {@code fraction} of the slot ({@link TimeSlot#at}).
+         * A one-time plan is not rescheduled.
+         *
+         * @param clock    when the execution completes
+         * @param fraction where in the slot the next run is due, in {@code [0, 1)}: uniform at random in production
+         *                 ({@code ThreadLocalRandom.current()::nextDouble}), fixed in tests
+         */
+        static NextRunPolicy byFrequency(Clock clock, DoubleSupplier fraction) {
+            return (finished, current) -> current.frequency()
+                    .next(finished.timeSlot(), clock.instant())
+                    .map(slot -> slot.at(fraction.getAsDouble()));
+        }
     }
 
     private final SweepSagaPostgresPoller poller;
@@ -145,12 +168,13 @@ public final class SweepSagaPipeline implements AutoCloseable {
         return onDb(() -> store.complete(finished, nextExecution(finished)));
     }
 
-    /** The next execution: a new id, the plan instructions as they are now, the next run time. */
+    /** The next execution: a new id, the plan instructions as they are now, the next run time and its slot. */
     private Optional<PlanExecution> nextExecution(PlanExecution finished) {
-        return nextRun.nextRunAfter(finished).flatMap(at ->
-                currentPlanInstr.apply(finished.planInstr().planId())
-                        .filter(planInstr -> planInstr.planStatus() == PlanStatus.ACTIVE)
-                        .map(planInstr -> PlanExecution.schedule(newId(), planInstr, at)));
+        return currentPlanInstr.apply(finished.planInstr().planId())
+                .filter(planInstr -> planInstr.planStatus() == PlanStatus.ACTIVE)
+                .flatMap(planInstr -> nextRun.nextRunAfter(finished, planInstr)
+                        .map(at -> PlanExecution.schedule(newId(), planInstr,
+                                TimeSlot.of(at, finished.timeSlot().zone()), at)));
     }
 
     private UUID newId() {

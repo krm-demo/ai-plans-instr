@@ -3,6 +3,7 @@ package org.krmdemo.plansinstr.core.model.events;
 import org.krmdemo.plansinstr.core.model.PlanExecution;
 import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
+import lombok.Builder;
 import lombok.With;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
@@ -21,6 +22,7 @@ import java.util.Objects;
  * @param balance the balance fetched; {@code null} when the fetch failed
  */
 @JsonTypeName("BALANCE")
+@Builder(toBuilder = true)
 public record BalanceAuditEvent(@With Timeline timeline, AuditStatus status, BigDecimal balance, String error)
         implements DataAuditEvent {
 

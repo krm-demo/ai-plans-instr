@@ -86,8 +86,30 @@ parameters: https://krm-demo.github.io/ai-plans-instr/plans-math/. The article: 
 - **The next run is scheduled by the current one**: when an execution ends (success or grounded failure), the next
   execution of the plan is inserted in the same transaction, with a copy of the plan as it is **then**
   (`planInstr`). A later edit of the plan never changes a run already scheduled or done.
-- **When the next run is** is not decided (`NextRunPolicy`, a placeholder). *(Assumed:)* it follows from the plan
-  type: recurring plans on their period, a one-time plan never again, rebalancing on its own rhythm.
+- **Time slots** (`TimeSlot`, 5 Dec 2026). A day is split into twelve two-hour slots, `#0` = [00:00, 02:00) …
+  `#11` = [22:00, 24:00), local time of a zone (the demo: `America/New_York`). An execution is scheduled **into a
+  slot**, and its `scheduledAt` is the slot's begin plus a **random offset** inside it (uniform now; log-normal is an
+  option), to the millisecond. The offset spreads the executions of many plans over the two hours, so there is no
+  spike at one moment that the throttle would only slow down. A slot is written `2026-DEC-05 (Sat) #5`; the offset
+  `[00:00, 120:00)` (minutes and seconds) is calculated, not stored. On the two days daylight saving time changes,
+  the slot holding the change is an hour shorter or longer.
+- **How often** (`PlanFrequency`, a property of the plan instructions, 5 Dec 2026): a simplification for the demo of
+  the real frequencies (which also pick days of week and first and last days):
+
+  | `kind` | Parameters | The next slot |
+  | --- | --- | --- |
+  | `ONE_TIME` | | none: the plan is **not rescheduled** (also when the plan has no frequency) |
+  | `EVERY_TIME_SLOT` | | the next slot: every two hours |
+  | `DAILY` | | the same slot of the next day |
+  | `WEEKLY` | `dayOfWeek` | the same slot of the next `dayOfWeek` |
+  | `MONTHLY` | `dayOfMonth` (1..31) | the same slot of the next `dayOfMonth` (past a month's end: its last day) |
+  | `TWICE_A_MONTH` | `firstDay` < `secondDay` | the same slot of the next of the two days |
+
+- **When the next run is** (`NextRunPolicy.byFrequency`): when an execution completes, the frequency **of the plan
+  instructions as they are then** gives the next slot: the first matching slot after the completed execution's
+  slot, and never one that began before the moment it completed (a late execution does not schedule its successor
+  into the past). The slot index (the time of day) and the zone are kept; inside the slot a new random offset is
+  drawn. The first slot of a plan therefore decides its time of day.
 - **The first execution** of a new plan: who inserts it, and when, is not written anywhere yet *(assumed: the
   REST API on create, or a reconciler that finds active plans without a scheduled execution)*.
 - **Paused and cancelled plans**: whether a scheduled execution of a paused or cancelled plan runs, is skipped, or
@@ -151,8 +173,9 @@ thresholds.
    pauses or cancels the plan after one ("yellow card")?
 5. **Partial vs full**: does the model need to tell Swept In Partial from Swept In Full?
 6. ~~**The swept amount**~~: answered 5 Dec 2026: calculated at the end of the cash sweep; the money move moves it.
-7. **The next run** (`NextRunPolicy`): per plan type? From `scheduledAt` or from the end of the run? After a
-   grounded failure too?
+7. ~~**The next run**~~: answered 5 Dec 2026: by the plan's `PlanFrequency`, into the next matching time slot after
+   the completed one (§5). Still open: after a grounded failure too (now: yes), or a retry sooner? And which slot
+   (time of day) does a new plan start in?
 8. **The first run** of a new plan: who schedules it?
 9. **Paused / cancelled plans**: what happens to their scheduled executions?
 10. **The real services** behind check one, the branch checks and the sweep: what are they (core banking, the

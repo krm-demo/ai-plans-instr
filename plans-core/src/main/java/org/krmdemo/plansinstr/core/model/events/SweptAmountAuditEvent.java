@@ -4,6 +4,7 @@ import org.krmdemo.plansinstr.core.model.PlanExecution;
 import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
 import org.krmdemo.plansinstr.core.model.enums.MoneyMoveStage;
+import lombok.Builder;
 import lombok.With;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -30,6 +31,7 @@ import java.util.Objects;
  * @param sweptAmt what the money move has to move; {@code null} on a failure
  */
 @JsonTypeName("SWEPT_AMOUNT")
+@Builder(toBuilder = true)
 public record SweptAmountAuditEvent(@With Timeline timeline, AuditStatus status, BigDecimal sweptAmt, String error)
         implements AuditEvent {
 

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.krmdemo.plansinstr.core.model.DdaAccInfo;
 import org.krmdemo.plansinstr.core.model.InvAccInfo;
+import org.krmdemo.plansinstr.core.model.PlanFrequency;
 import org.krmdemo.plansinstr.core.model.PlanInstructions;
 import org.krmdemo.plansinstr.core.model.PlanSearchCriteria;
 import org.krmdemo.plansinstr.core.model.RestInfo;
@@ -303,21 +304,19 @@ class PlanJdbcClientTest {
                 Currency.getInstance("USD"),
                 new ThresholdsInfo(new BigDecimal("10.50"), new BigDecimal("500"), new BigDecimal("5"),
                         new BigDecimal("100")),
+                PlanFrequency.weekly(java.time.DayOfWeek.MONDAY),
                 new RestInfo("test-agent/1.0", T0,
                         new RuntimeInfo("host.example", Instant.parse("2026-11-15T09:00:00Z"), "42-abc1234")),
                 null, null, null);
     }
 
     private static PlanInstructions withStatus(PlanInstructions p, PlanStatus status) {
-        return new PlanInstructions(p.planId(), p.planType(), status, p.userId(), p.ddaAccInfo(),
-                p.invAccInfo(), p.currency(), p.thresholdInfo(), p.restInfo(),
-                p.createdAt(), p.updatedAt(), p.version());
+        return p.toBuilder().planStatus(status).build();
     }
 
     private static PlanInstructions withSystemFields(PlanInstructions p, UUID planId, LocalDateTime createdAt,
                                                      LocalDateTime updatedAt, Long version) {
-        return new PlanInstructions(planId, p.planType(), p.planStatus(), p.userId(), p.ddaAccInfo(),
-                p.invAccInfo(), p.currency(), p.thresholdInfo(), p.restInfo(), createdAt, updatedAt, version);
+        return p.toBuilder().planId(planId).createdAt(createdAt).updatedAt(updatedAt).version(version).build();
     }
 
     /** A clock that the test moves by hand. */

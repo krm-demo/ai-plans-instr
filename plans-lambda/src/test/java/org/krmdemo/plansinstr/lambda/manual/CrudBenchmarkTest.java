@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.krmdemo.plansinstr.core.model.DdaAccInfo;
 import org.krmdemo.plansinstr.core.model.InvAccInfo;
+import org.krmdemo.plansinstr.core.model.PlanFrequency;
 import org.krmdemo.plansinstr.core.model.PlanInstructions;
 import org.krmdemo.plansinstr.core.model.RestInfo;
 import org.krmdemo.plansinstr.core.model.RuntimeInfo;
@@ -179,9 +180,7 @@ class CrudBenchmarkTest {
             OpStats update = add(stats, "update (version check)");
             for (int i = 0; i < plans.size(); i++) {
                 PlanInstructions p = plans.get(i);
-                PlanInstructions changed = new PlanInstructions(p.planId(), p.planType(), UPDATED_STATUSES[i % 3],
-                        p.userId(), p.ddaAccInfo(), p.invAccInfo(), p.currency(), p.thresholdInfo(), p.restInfo(),
-                        p.createdAt(), p.updatedAt(), p.version());
+                PlanInstructions changed = p.toBuilder().planStatus(UPDATED_STATUSES[i % 3]).build();
                 long t0 = System.nanoTime();
                 PlanInstructions saved = db.update(changed);
                 update.since(t0);
@@ -263,6 +262,7 @@ class CrudBenchmarkTest {
                 Currency.getInstance("USD"),
                 new ThresholdsInfo(new BigDecimal("10.50"), new BigDecimal("500"), new BigDecimal("5"),
                         new BigDecimal("100")),
+                PlanFrequency.weekly(java.time.DayOfWeek.MONDAY),
                 new RestInfo("crud-benchmark/1.0", Instant.now(),
                         new RuntimeInfo("runner", Instant.now(), "manual")),
                 null, null, null);

@@ -4,9 +4,12 @@ import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
 import org.krmdemo.plansinstr.core.model.events.AuditEvent;
 import org.krmdemo.plansinstr.core.model.events.UnknownAuditEvent;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.Builder;
+import lombok.With;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,13 +28,27 @@ import java.util.UUID;
  * to 2 decimals (half-even) and rejects values with more than 16 integer digits, so the record,
  * its JSON and the column always hold the same value.
  *
+ * <p><b>When it runs.</b> An execution is scheduled into a {@link TimeSlot} (two hours of a day), and
+ * {@code scheduledAt} is a concrete instant inside it: the slot's begin plus a random offset
+ * ({@link #slotOffset()}), so the executions of many plans do not all start at one moment. When it completes, the
+ * plan's {@link #planFrequency()} gives the slot of the next execution (none for a one-time plan).
+ *
+ * <p>Build one with {@link #schedule} (a new execution) or {@link #builder()}; the saga changes it only through
+ * {@link #apply}. JSON uses the canonical constructor. The domain:
+ * <a href="https://github.com/krm-demo/ai-plans-instr/blob/main/plans-core/docs/domain.md">plans-core/docs/domain.md</a>
+ * §5–6; every property:
+ * <a href="https://github.com/krm-demo/ai-plans-instr/blob/main/plans-core/docs/model-spec.md">plans-core/docs/model-spec.md</a>
+ * §3.
+ *
  * @param executionId    id of this run
  * @param planInstr      the plan instructions as they were when this run was scheduled, embedded
  *                       by value: the execution never joins or refers to the
  *                       {@code plan_instructions} table, so a later edit or deletion of the plan
  *                       cannot change or break it. The next run copies the plan instructions
  *                       current at that moment.
- * @param scheduledAt    when the run was scheduled
+ * @param scheduledAt    when the run is due: an instant inside {@code timeSlot}, to the millisecond
+ * @param timeSlot       the two-hour slot the run was scheduled into; {@code null} on input (rows written before
+ *                       5 Dec 2026) means the slot of {@code scheduledAt} in {@link TimeSlot#DEFAULT_ZONE}
  * @param auditStatus    derived: last status, except that the first failure sticks
  * @param balance        derived: the DDA's balance <i>x</i>, from {@code BalanceAuditEvent}
  * @param sweptInMax     derived: <i>A</i>, what can come back from the investment account, from
@@ -42,17 +59,19 @@ import java.util.UUID;
  * @param auditEvents    every event applied so far, in the order applied
  * @param version        optimistic-locking version of the stored row; {@code null} before insert
  */
+@Builder(toBuilder = true)
 public record PlanExecution(
         UUID executionId,
         PlanInstructions planInstr,
         Instant scheduledAt,
+        TimeSlot timeSlot,
         AuditStatus auditStatus,
-        BigDecimal balance,
+        @With BigDecimal balance,
         BigDecimal sweptInMax,
         BigDecimal sweptOutMax,
-        BigDecimal sweptAmt,
+        @With BigDecimal sweptAmt,
         List<AuditEvent> auditEvents,
-        Long version) {
+        @With Long version) {
 
     /** Scale of the {@code numeric(18,2)} columns. */
     public static final int AMOUNT_SCALE = 2;
@@ -64,6 +83,10 @@ public record PlanExecution(
         Objects.requireNonNull(planInstr, "planInstr");
         Objects.requireNonNull(scheduledAt, "scheduledAt");
         Objects.requireNonNull(auditStatus, "auditStatus");
+        timeSlot = timeSlot == null ? TimeSlot.of(scheduledAt, TimeSlot.DEFAULT_ZONE) : timeSlot;
+        if (!timeSlot.contains(scheduledAt)) {
+            throw new IllegalArgumentException("scheduledAt " + scheduledAt + " is not in " + timeSlot);
+        }
         balance = numeric18x2("balance", balance);
         sweptInMax = numeric18x2("sweptInMax", sweptInMax);
         sweptOutMax = numeric18x2("sweptOutMax", sweptOutMax);
@@ -71,10 +94,28 @@ public record PlanExecution(
         auditEvents = auditEvents == null ? List.of() : List.copyOf(auditEvents);
     }
 
-    /** A new, not yet stored execution of {@code planInstr}. */
-    public static PlanExecution schedule(UUID executionId, PlanInstructions planInstr, Instant scheduledAt) {
-        return new PlanExecution(executionId, planInstr, scheduledAt, AuditStatus.SCHEDULED,
+    /** A new, not yet stored execution of {@code planInstr}, due at {@code scheduledAt} inside {@code timeSlot}. */
+    public static PlanExecution schedule(UUID executionId, PlanInstructions planInstr,
+                                         TimeSlot timeSlot, Instant scheduledAt) {
+        return new PlanExecution(executionId, planInstr, scheduledAt, timeSlot, AuditStatus.SCHEDULED,
                 null, null, null, null, List.of(), null);
+    }
+
+    /** A new, not yet stored execution, in the slot of {@code scheduledAt} in {@link TimeSlot#DEFAULT_ZONE}. */
+    public static PlanExecution schedule(UUID executionId, PlanInstructions planInstr, Instant scheduledAt) {
+        return schedule(executionId, planInstr, TimeSlot.of(scheduledAt, TimeSlot.DEFAULT_ZONE), scheduledAt);
+    }
+
+    /** How often the plan runs: of the embedded plan instructions ({@code ONE_TIME} if not set). Calculated. */
+    @JsonIgnore
+    public PlanFrequency planFrequency() {
+        return planInstr.frequency();
+    }
+
+    /** How far into its {@link #timeSlot()} the run is due: {@code scheduledAt − timeSlot.begin}. Calculated. */
+    @JsonIgnore
+    public Duration slotOffset() {
+        return timeSlot.offsetOf(scheduledAt);
     }
 
     /**
@@ -90,7 +131,7 @@ public record PlanExecution(
         List<AuditEvent> events = new ArrayList<>(auditEvents.size() + 1);
         events.addAll(auditEvents);
         events.add(event);
-        return new PlanExecution(executionId, planInstr, scheduledAt,
+        return new PlanExecution(executionId, planInstr, scheduledAt, timeSlot,
                 AuditStatus.merge(auditStatus, incoming),
                 derived.balance(), derived.sweptInMax(), derived.sweptOutMax(), derived.sweptAmt(),
                 events, version);
@@ -111,7 +152,7 @@ public record PlanExecution(
      * some other way, so it can check a row read from the database.
      */
     public PlanExecution replay() {
-        return new PlanExecution(executionId, planInstr, scheduledAt, AuditStatus.SCHEDULED,
+        return new PlanExecution(executionId, planInstr, scheduledAt, timeSlot, AuditStatus.SCHEDULED,
                 null, null, null, null, List.of(), version).applyAll(auditEvents);
     }
 
@@ -125,27 +166,9 @@ public record PlanExecution(
         return auditEvents.stream().anyMatch(UnknownAuditEvent.class::isInstance);
     }
 
-    /** For the repository: a copy with the stored row's {@code version}. */
-    public PlanExecution withVersion(Long version) {
-        return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
-    }
-
-    /** For {@link AuditEvent#derive}: a copy with {@code balance} replaced. */
-    public PlanExecution withBalance(BigDecimal balance) {
-        return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
-    }
-
-    /** For {@link AuditEvent#derive}: a copy with {@code sweptAmt} replaced. */
-    public PlanExecution withSweptAmt(BigDecimal sweptAmt) {
-        return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
-                balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
-    }
-
     /** For {@link AuditEvent#derive}: a copy with {@code sweptInMax} and {@code sweptOutMax} replaced. */
     public PlanExecution withPositions(BigDecimal sweptInMax, BigDecimal sweptOutMax) {
-        return new PlanExecution(executionId, planInstr, scheduledAt, auditStatus,
+        return new PlanExecution(executionId, planInstr, scheduledAt, timeSlot, auditStatus,
                 balance, sweptInMax, sweptOutMax, sweptAmt, auditEvents, version);
     }
 

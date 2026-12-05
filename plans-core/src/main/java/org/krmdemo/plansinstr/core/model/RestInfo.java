@@ -2,6 +2,7 @@ package org.krmdemo.plansinstr.core.model;
 
 import jakarta.validation.Valid;
 
+import lombok.Builder;
 import java.time.Instant;
 
 /**
@@ -13,6 +14,7 @@ import java.time.Instant;
  * @param timestamp   when the save was handled (UTC)
  * @param runtimeInfo the Lambda instance and build that handled the save
  */
+@Builder(toBuilder = true)
 public record RestInfo(
         String userAgent,
         Instant timestamp,

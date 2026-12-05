@@ -166,8 +166,7 @@ final class H2Target implements BenchTarget {
     // ---------------------------------------------------------------- mapping
 
     private String payloadOf(PlanInstructions p) {
-        return json.writeValueAsString(new PlanInstructions(null, p.planType(), p.planStatus(), p.userId(),
-                p.ddaAccInfo(), p.invAccInfo(), p.currency(), p.thresholdInfo(), p.restInfo(), null, null, null));
+        return json.writeValueAsString(p.toBuilder().planId(null).createdAt(null).updatedAt(null).version(null).build());
     }
 
     private RowMapper<PlanInstructions> rows() {
@@ -180,7 +179,6 @@ final class H2Target implements BenchTarget {
 
     private static PlanInstructions withEnvelope(PlanInstructions p, UUID id, LocalDateTime created,
                                                  LocalDateTime updated, long version) {
-        return new PlanInstructions(id, p.planType(), p.planStatus(), p.userId(), p.ddaAccInfo(), p.invAccInfo(),
-                p.currency(), p.thresholdInfo(), p.restInfo(), created, updated, version);
+        return p.toBuilder().planId(id).createdAt(created).updatedAt(updated).version(version).build();
     }
 }

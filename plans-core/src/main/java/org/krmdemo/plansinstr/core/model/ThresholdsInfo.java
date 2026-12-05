@@ -1,5 +1,6 @@
 package org.krmdemo.plansinstr.core.model;
 
+import lombok.Builder;
 import java.math.BigDecimal;
 
 /**
@@ -11,6 +12,7 @@ import java.math.BigDecimal;
  * @param nominalMin   lower bound of the nominal amount
  * @param nominalMax   upper bound of the nominal amount
  */
+@Builder(toBuilder = true)
 public record ThresholdsInfo(
         BigDecimal thresholdMin,
         BigDecimal thresholdMax,

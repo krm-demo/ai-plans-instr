@@ -2,6 +2,7 @@ package org.krmdemo.plansinstr.dashboard.mock;
 
 import org.krmdemo.plansinstr.core.model.DdaAccInfo;
 import org.krmdemo.plansinstr.core.model.InvAccInfo;
+import org.krmdemo.plansinstr.core.model.PlanFrequency;
 import org.krmdemo.plansinstr.core.model.PlanInstructions;
 import org.krmdemo.plansinstr.core.model.ThresholdsInfo;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
@@ -219,7 +220,7 @@ public final class MockSimulation {
                 new InvAccInfo("20000%04d".formatted(n), "OCC-01"),
                 Currency.getInstance("USD"),
                 new ThresholdsInfo(min, max, null, null),
-                null, null, null, 0L);
+                PlanFrequency.EVERY_TIME_SLOT, null, null, null, 0L);
     }
 
     private long between(long from, long to) {
