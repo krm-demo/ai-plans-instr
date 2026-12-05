@@ -187,23 +187,79 @@ public final class ExecutionBoard {
             Map<String, Double> vars = row.row().vars();
             Stream.of("tmin", "tmax", "x", "a", "l").map(vars::get).filter(Objects::nonNull).forEach(amounts::add);
         }
-        double min = amounts.stream().mapToDouble(Double::doubleValue).min().orElse(0);
-        double max = amounts.stream().mapToDouble(Double::doubleValue).max().orElse(1);
-        double pad = max > min ? (max - min) * 0.04 : 1;
-        min -= pad;
-        max += pad;
+        double[] scale = niceScale(amounts.stream().mapToDouble(Double::doubleValue).min().orElse(0),
+                amounts.stream().mapToDouble(Double::doubleValue).max().orElse(1));
+        double min = scale[0];
+        double max = scale[1];
+        int steps = (int) scale[3];
 
         Map<String, String> text = new LinkedHashMap<>();
         text.put("scaleMin", RowRenderer.money(java.math.BigDecimal.valueOf(Math.round(min)), currency()));
         text.put("scaleMax", RowRenderer.money(java.math.BigDecimal.valueOf(Math.round(max)), currency()));
-        for (ExecutionPhase p : ExecutionPhase.values()) {
-            text.put("count" + p.name(), counts.get(p.name()).toString());
+        for (int i = 0; i <= MAX_SCALE_STEPS; i++) {   // the page has a placeholder for each; unused ones stay empty
+            text.put("tick" + i, i > steps ? "" : RowRenderer.compactMoney(min + i * scale[2], currency()));
+        }
+        for (String name : counts.keySet()) {
+            text.put("count" + name, counts.get(name).toString());
         }
         Map<String, Double> vars = new LinkedHashMap<>();
         vars.put("min", min);
         vars.put("max", max);
         vars.put("range", max - min);
+        vars.put("steps", (double) steps);
         return new DashboardEvent.Summary(counts, text, vars);
+    }
+
+    /** The Amount-Scale's ticks: its range is cut into this many equal steps at least, a tick at each end of a step. */
+    public static final int MIN_SCALE_STEPS = 4;
+    /** ... and this many at most. */
+    public static final int MAX_SCALE_STEPS = 6;
+
+    /**
+     * The tightest scale over [lo, hi] of {@link #MIN_SCALE_STEPS} to {@link #MAX_SCALE_STEPS} equal round steps
+     * (see {@link #niceScale(double, double, int)}); of two equally tight ones, the one with fewer steps.
+     *
+     * @return {min, max, step, steps}
+     */
+    static double[] niceScale(double lo, double hi) {
+        double[] best = null;
+        for (int steps = MIN_SCALE_STEPS; steps <= MAX_SCALE_STEPS; steps++) {
+            double[] s = niceScale(lo, hi, steps);
+            if (best == null || s[1] - s[0] < best[1] - best[0] - 1e-9) {
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * A scale that holds [lo, hi] in {@code steps} equal steps of a round size (1, 1.5, 2, 2.5, 3, 4 or 5 times a
+     * power of ten), starting at a multiple of the step, so 0 is a tick whenever the scale crosses it.
+     *
+     * @return {min, max, step, steps}
+     */
+    static double[] niceScale(double lo, double hi, int steps) {
+        if (hi <= lo) {
+            hi = lo + 1;
+        }
+        double step = roundStep((hi - lo) / steps);
+        while (true) {
+            double min = Math.floor(lo / step) * step;
+            if (min + steps * step >= hi) {
+                return new double[]{min, min + steps * step, step, steps};
+            }
+            step = roundStep(step * 1.0001);
+        }
+    }
+
+    private static double roundStep(double atLeast) {
+        double power = Math.pow(10, Math.floor(Math.log10(atLeast)));
+        for (double m : new double[]{1, 1.5, 2, 2.5, 3, 4, 5, 10}) {
+            if (m * power >= atLeast * 0.999_999) {
+                return m * power;
+            }
+        }
+        return 10 * power;
     }
 
     private java.util.Currency currency() {

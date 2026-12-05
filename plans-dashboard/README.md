@@ -16,16 +16,26 @@ open http://localhost:8080/#timeline              # the fragment picks the view;
 
 | View | Layout | Content | Built as |
 |---|---|---|---|
-| Main | static | live | an HTML table, one row per execution |
-| Amount-Scale | static | live | HTML; the threshold band, x, A and L as positions on one scale |
-| Time-Line | moves | live | HTML; one lane per plan, moving right to left |
-| State-chart | static | live | the `AuditStatus` SVG of `plans-core`, with a count on every status |
+| Main | static | live | an HTML table, one row per execution; swept amounts colored by direction |
+| Amount-Scale | static | live | HTML; the threshold band, x, A and L as positions on one scale of 4–6 round steps (ticks and gridlines, a zero line), the balance x as a number on every row |
+| Time-Line | moves | live | HTML; one lane per plan, moving right to left over a 5-minute grid |
+| State-chart | static | live | the `AuditStatus` SVG of `plans-core`, with a count on every status, and the same counts as a list |
 
 One view at a time, as tabs. A tab is a plain link to `#main`, `#scale`, `#timeline` or `#chart`; CSS `:target`
 shows that view (`body:has(#scale:target) #scale { display: block }`), and with no fragment the default, Main. No
 JavaScript, no cookie, nothing sent to the server: the fragment stays in the browser. So a view can be bookmarked
 or shared, and Back returns to the previous view. All four views are in the page and get every event, so a switch
 shows current data at once.
+
+On a phone (up to 720 px) the header is compact, Main shows a card per execution, the Amount-Scale and the Time-Line
+put each label above its track, and nothing is wider than the screen. With "reduce motion" set in the system or the
+browser, values change without the split-flap turn and the Time-Line moves in steps.
+
+**Pictures in the test report.** `SseLivePagePicturesTest` opens every view in headless Chrome, on a wide screen
+(1440 px) and on a phone (390 px), and publishes a picture of the whole page into the test report of `main`
+([plans-dashboard tests](https://krm-demo.github.io/ai-plans-instr/main/plans-dashboard/tests/)), to be checked by eye
+after a change of the layout. It also checks what a program can: only that view shown, its tab marked, no `NaN` or
+`undefined`, nothing wider than the screen. Skipped where no Chrome is installed.
 
 ## How it is built: Java renders, CSS positions, a little JavaScript binds
 

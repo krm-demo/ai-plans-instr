@@ -6,14 +6,20 @@
 const root = document.documentElement;
 const seqs = new Map();       // row key -> seq of the last event applied (the last event wins)
 const statuses = new Map();   // row key -> last status, to show transitions on the state chart
+// "reduce motion" (a setting of the system or the browser): values change without the split-flap turn and the flash
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// text: [data-text=k] gets text[k], with a short split-flap turn when it changes
+// text: [data-text=k] gets text[k], with a short split-flap turn when it changes; [data-title=k] gets it as its
+// hover text
 function texts(scope, text) {
   for (const [k, v] of Object.entries(text || {})) {
+    for (const el of scope.querySelectorAll(`[data-title="${k}"]`)) el.title = v;
     for (const el of scope.querySelectorAll(`[data-text="${k}"]`)) {
       if (el.textContent !== v) {
         el.textContent = v;
-        el.animate?.([{ transform: 'rotateX(90deg)' }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+        if (!calm.matches) {
+          el.animate?.([{ transform: 'rotateX(90deg)' }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+        }
       }
     }
   }
@@ -32,12 +38,12 @@ function vars(el, values) {
   }
 }
 
-function lane(box, id, title) {
+function lane(box, id, text) {
   let el = box.querySelector(`[data-lane="${id}"]`);
   if (!el) {
     el = box.querySelector('template[data-lane]').content.firstElementChild.cloneNode(true);
     el.dataset.lane = id;
-    texts(el, { lane: title });
+    texts(el, { laneName: text.planName, laneRoute: text.planRoute });
     box.append(el);
   }
   return el.querySelector('[data-lane-track]');
@@ -48,7 +54,7 @@ function upsert(ev) {
   if (ev.seq <= (seqs.get(r.key) ?? -1)) return;
   seqs.set(r.key, ev.seq);
   for (const box of document.querySelectorAll('[data-rows]')) {
-    const host = box.dataset.rows === 'lanes' ? lane(box, r.lane, ev.execution.plan.title) : box;
+    const host = box.dataset.rows === 'lanes' ? lane(box, r.lane, r.text) : box;
     let el = host.querySelector(`:scope > [data-key="${r.key}"]`);
     if (!el) {
       el = box.querySelector(':scope > template[data-row]').content.firstElementChild.cloneNode(true);
@@ -62,7 +68,7 @@ function upsert(ev) {
   }
   const before = statuses.get(r.key);
   statuses.set(r.key, r.status);
-  if (before && before !== r.status) {
+  if (before && before !== r.status && !calm.matches) {
     document.querySelector(`#chart [data-status="${r.status}"]`)
       ?.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 500 });
   }

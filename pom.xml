@@ -71,6 +71,7 @@
         <!-- test reports of every module (see "Reports" below and .github/workflows/build.yml) -->
         <jacoco.version>0.8.14</jacoco.version>
         <open-test-reporting.version>0.2.5</open-test-reporting.version>
+        <selenium.version>4.54.0</selenium.version>
     </properties>
 
     <dependencyManagement>
