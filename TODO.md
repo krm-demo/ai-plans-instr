@@ -58,13 +58,18 @@ Next:
     - Amount-Scale: the same as bars and marks on one scale; add the swept amount as a filled segment from T
       toward x, cut at the limit.
     - Time-Line: no amounts, only the time bars (due, execution, throttle and retry waits).
-  - **Last: the timing**: scheduled (`col:scheduled_at`), retries, throttle wait, retry wait, duration. All but
-    scheduled are invented by the mock (not in `PlanExecution` yet; later from `$.auditEvents[*]`). To decide:
-    an "exchange duration" (the retriever calls alone: duration − waits?).
+  - **Last: the timing**: scheduled (`col:scheduled_at`), retries, throttle wait, retry wait, duration (and
+    perhaps an "exchange duration"). Except scheduled, these are **properties of the `AuditEvent` hierarchy**:
+    the elements of `$.auditEvents[*]` in the `plan_execution` payload, told apart by `__eventType__`. So the
+    dashboard reads them from the events, and `ExecutionView` stops having timing fields of its own.
+    Today the events of `plans-exec` (`BALANCE`, `PROP_ONE`, `PROP_TWO`, `SWEEP`) carry only `at`, `status`,
+    `value` and `error`, and the mock invents the timing. To do: add the durations to the events (which event
+    type carries which one), then build `ExecutionView` from them.
   - **To decide**: the Time-Line has one lane per plan (all its executions over time), the other two one row per
     execution; in a lane, the status and the timing would be those of the latest execution.
 - Feed it from the test bank's December calendar instead of random amounts.
-- Real executions: `PlanExecution` needs the fields the mock invents (`startedAt`, `finishedAt`, retries, waits);
+- Real executions: the `AuditEvent`s in `PlanExecution.auditEvents` need the timing the mock invents (see the
+  timing above);
   `plans-exec` publishes `ExecutionView`s; with several replicas, fan out by Postgres `LISTEN/NOTIFY` (no sticky
   sessions needed: every connection starts with a snapshot).
 - Many rows: an SVG variant of Main / Amount-Scale (focus + context).
