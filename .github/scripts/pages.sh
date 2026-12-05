@@ -57,7 +57,6 @@ for m in $modules; do
     copy="$out/tests/$kind/$(basename "$xml")"
     otr_html "$PWD/$copy" "$PWD/$out/tests/$kind/index.html"
     rm -f "$out/tests/$kind"/open-test-report*.xml
-    { grep -o '[.a-zA-Z/_-]*junit-jupiter/[^"]\{0,30\}' "$out/tests/$kind/index.html" | head -2 | sed "s|^|TMP-LINK $m/$kind: |"; } || true   # TEMPORARY
     links="$links<li><a href=\"$kind/\">$kind</a></li>"
   done
   printf '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>%s: tests</title></head><body><h1>%s: test results</h1><ul>%s</ul></body></html>\n' \
