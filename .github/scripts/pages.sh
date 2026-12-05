@@ -50,10 +50,14 @@ for m in $modules; do
     xml=$(find "$dir" -name 'open-test-report*.xml' | head -1)      # JUnit may write it into a subfolder
     [ -n "$xml" ] || continue
     mkdir -p "$out/tests/$kind"
-    # the attachments (pictures) next to the XML, which the HTML page links to
+    # the attachments (pictures) next to the XML, which the HTML page links to. The XML names each attachment by a
+    # path relative to itself, and the HTML page links to it by a path relative to the page: so the page is made
+    # from the copy of the XML that lies next to the copied pictures, else its links lead back into target/
     cp -r "$(dirname "$xml")"/. "$out/tests/$kind/"
+    copy="$out/tests/$kind/$(basename "$xml")"
+    otr_html "$PWD/$copy" "$PWD/$out/tests/$kind/index.html"
     rm -f "$out/tests/$kind"/open-test-report*.xml
-    otr_html "$PWD/$xml" "$PWD/$out/tests/$kind/index.html"
+    grep -o '"[^"]\{0,160\}\.\(png\|svg\)' "$out/tests/$kind/index.html" | head -2 | sed "s|^|TMP-LINK $m/$kind: |"   # TEMPORARY
     links="$links<li><a href=\"$kind/\">$kind</a></li>"
   done
   printf '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>%s: tests</title></head><body><h1>%s: test results</h1><ul>%s</ul></body></html>\n' \
