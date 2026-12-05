@@ -84,29 +84,31 @@ curl -N https://plans-dashboard.krm-demo.org/events    # the raw SSE stream (tex
 
 ## Endpoints
 
-All `GET`, all public (Caddy passes everything through):
+All public (Caddy passes everything through). `/` answers two methods:
 
-| Path | What |
-|---|---|
-| `/` | the live page; `?range=hour\|day\|week\|month`, the view by `#main\|#scale\|#timeline\|#chart` |
-| `/events` | Server-Sent Events of the page (below) |
-| `/info` | build-info, runtime-info, uptime, SSE clients, links: the footer as JSON |
-| `/sse-live-page.css`, `/sse-live-page.js` | static files |
-| `/actuator/health` (`/liveness`, `/readiness`) | Spring Boot Actuator: `UP` or `DOWN` |
-| `/actuator/info` | Actuator: the build from the jar, java, os |
-| `/actuator/mappings` | Actuator: every URL above, as the app itself sees it |
+| Method | Path | What |
+|---|---|---|
+| `GET` | `/` | the live page (sse-live-page); `?range=hour\|day\|week\|month`, the view by `#main\|#scale\|#timeline\|#chart` |
+| `POST` | `/` | the status of one SSE session as JSON, `session=<id>` (query or form): [below](#the-sse-session-of-a-page-post-) |
+| `GET` | `/events` | Server-Sent Events of the page (below); every connection is an SSE session |
+| `GET` | `/info` | build-info, runtime-info, uptime, SSE clients, links: the footer as JSON |
+| `GET` | `/sse-live-page.css`, `/sse-live-page.js` | static files |
+| `GET` | `/actuator/health` (`/liveness`, `/readiness`) | Spring Boot Actuator: `UP` or `DOWN` |
+| `GET` | `/actuator/info` | Actuator: the build from the jar, java, os |
+| `GET` | `/actuator/mappings` | Actuator: every endpoint above, as the app itself sees it |
 
 Only these three actuator endpoints are exposed (`management.endpoints.web.exposure` in `application.yml`); `env`,
 `beans`, `heapdump` and the rest are not. No OpenAPI/Swagger: one HTML page, one SSE stream and one JSON document
 are described better by this table and the events below than by a generated spec. The list from the live app, one
-line per URL:
+line per method and path:
 
 ```
-scripts/dashboard-status.sh          # with a description of each URL
+scripts/dashboard-status.sh                  # with a description of each endpoint
+scripts/dashboard-status.sh --session new    # POST / for a fresh SSE session
 curl -s https://plans-dashboard.krm-demo.org/actuator/mappings | jq -r '
   .contexts[].mappings.dispatcherHandlers.webHandler[]
-  | (.details.requestMappingConditions.patterns[0]? // .predicate) as $path
-  | "\($path)\t\(.details.requestMappingConditions.produces[0].mediaType? // "")"'
+  | (.details.requestMappingConditions // {}) as $c
+  | "\($c.methods // ["GET"] | join(","))\t\($c.patterns[0]? // .predicate)\t\($c.produces[0].mediaType? // "")"'
 ```
 
 ## Events (`GET /events`)
@@ -145,6 +147,7 @@ returns its status:
 
 ```
 curl -s -X POST 'https://plans-dashboard.krm-demo.org/?session=<id>' | jq        # or: -d session=<id>
+scripts/dashboard-status.sh --session <id>      # the same; --session new opens a short SSE connection first
 ```
 
 ```json
