@@ -37,6 +37,14 @@ browser, values change without the split-flap turn and the Time-Line moves in st
 after a change of the layout. It also checks what a program can: only that view shown, its tab marked, no `NaN` or
 `undefined`, nothing wider than the screen. Skipped where no Chrome is installed.
 
+`SseLivePagePicturesTest` shows the hollow mock as it happens to run. `SseLivePageScenariosTest` takes the same
+pictures of fixed boards (`LayoutScenario`, the clock stopped), so they are the same on every build and can be
+compared from one commit to the next. There are four boards: `all-statuses` has every `AuditStatus` in every phase it
+can be in; `amounts` runs from $0.00 to $1,234,567.89, including a sweep of 0.01 and of 0.00, a sweep capped by A
+and by L, and a plan without a lower threshold; `timing` has quick and slow runs, full wait slots and one retry too
+many, waits that reach past now, and due times overdue and beyond the Time-Line; `many-rows` is a full board
+(24 plans for an hour).
+
 ## How it is built: Java renders, CSS positions, a little JavaScript binds
 
 Names: the Spring Boot application is the **sse-app**; the page it serves at `/` is the **sse-live-page**
