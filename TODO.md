@@ -44,7 +44,7 @@ open; `scripts/dashboard-wake-up.sh` (or the workflow `dashboard-wake-up`, or th
 Next:
 - Debug the layout live (the point of the hollow mock).
 - **The layout of the plans-table views** (Main, Amount-Scale, Time-Line; the State-chart is a diagram), agreed on
-  4 Dec 2026, not built yet:
+  4 Dec 2026, not built yet (where each value comes from: [docs/model-spec.md](docs/model-spec.md)):
   - **No titles anywhere** on the dashboard, not even on hover: `ExecutionView.PlanRef.title` (plan type, user,
     DDA and INV account numbers) is for benchmarks and logs, not for the page. Drop it from rows and lanes.
   - **1st column: the plan id**, short like a git hash (`09c45592`), monospace; the full UUID is copied on click.
