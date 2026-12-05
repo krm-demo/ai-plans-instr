@@ -88,4 +88,24 @@ class ExecutionBoardTest {
         assertTrue(s.vars().get("max") > 10000.0);
         assertEquals(s.vars().get("max") - s.vars().get("min"), s.vars().get("range"), 1e-9);
     }
+
+    @Test
+    void theAmountScaleHasRoundTicksAndZeroAmongThem() {
+        assertScale(-1856, 64915, -15000, 75000, 15000);   // the mock's amounts: 6 steps of $15k
+        assertScale(1000, 10000, 0, 10000, 2500);
+        assertScale(500, 47000, 0, 50000, 10000);
+        assertScale(-2000, 13000, -3000, 15000, 3000);
+        assertScale(0, 1, 0, 1, 0.25);
+        assertScale(7, 7, 7, 8, 0.25);
+    }
+
+    private static void assertScale(double lo, double hi, double min, double max, double step) {
+        double[] s = ExecutionBoard.niceScale(lo, hi);
+        String at = "the scale of [" + lo + ", " + hi + "]";
+        assertEquals(min, s[0], 1e-9, at + ": min");
+        assertEquals(max, s[1], 1e-9, at + ": max");
+        assertEquals(step, s[2], 1e-9, at + ": step");
+        assertTrue(s[0] <= lo && hi <= s[1], at + " holds it");
+        assertTrue(s[3] >= ExecutionBoard.MIN_SCALE_STEPS && s[3] <= ExecutionBoard.MAX_SCALE_STEPS, at + ": steps");
+    }
 }

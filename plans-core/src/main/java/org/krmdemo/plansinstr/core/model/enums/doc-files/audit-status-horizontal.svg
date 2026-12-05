@@ -25,7 +25,7 @@
     <title>enum AuditStatus, AuditStatus.java line 37</title>
     <text x="40" y="46" font-size="22" font-weight="700" fill="#0f172a" text-decoration="underline">AuditStatus State Machine</text>
   </a>
-  <text x="40" y="68" font-size="13" fill="#64748b">Workflow lifecycle with grounded terminal failure states · click a status for its source</text>
+  <text x="40" y="68" font-size="13" fill="#64748b">Workflow lifecycle, grounded failure states · click a status for its source</text>
   <g transform="translate(580, 26)">
     <rect x="0" y="0" width="560" height="44" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
     <circle cx="22" cy="22" r="6" fill="#0f172a"/>

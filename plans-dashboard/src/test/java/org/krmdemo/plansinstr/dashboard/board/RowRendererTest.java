@@ -31,6 +31,7 @@ class RowRendererTest {
         RowModel row = renderer.render(scheduled(1, T0.plusSeconds(600)));
         assertEquals("TO_BE_EXECUTED", row.phase());
         assertEquals("due 09:10:00", row.text().get("duration"));
+        assertEquals("waiting", row.text().get("took"));
         assertEquals(600.0, row.vars().get("due"));
         assertNull(row.vars().get("s"));
         assertNull(row.vars().get("x"));
@@ -49,6 +50,9 @@ class RowRendererTest {
         assertEquals("EXECUTED", row.phase());
         assertEquals("SWEPT_OUT", row.status());
         assertEquals("1m 05s", row.text().get("duration"));
+        assertEquals("1m 05s", row.text().get("took"));
+        assertEquals("balance x: $12,500.00\nswept-out max L: $4,000.00\nthreshold band: $1,000.00 … $10,000.00"
+                + "\ntotal swept: $2,500.00", row.text().get("scaleTip"));
         assertEquals("$2,500.00", row.text().get("totalSwept"));
         assertEquals("1", row.text().get("retries"));
         assertEquals(12500.0, row.vars().get("x"));
@@ -57,5 +61,27 @@ class RowRendererTest {
         assertEquals(75.0, row.vars().get("e"));
         assertEquals(20.0, row.vars().get("r0s"));
         assertEquals(40.0, row.vars().get("r0e"));
+    }
+
+    @Test
+    void aPlanLabelHasTwoLines() {
+        var plan = new ExecutionView.PlanRef(java.util.UUID.randomUUID(),
+                "rebalancing · user-03 · DDA …0003 → INV …0003", java.util.Currency.getInstance("USD"), null, null);
+        assertEquals("rebalancing · user-03", plan.name());
+        assertEquals("DDA …0003 → INV …0003", plan.accounts());
+        var noAccounts = new ExecutionView.PlanRef(plan.planId(), "plan one", plan.currency(), null, null);
+        assertEquals("plan one", noAccounts.name());
+        assertEquals("", noAccounts.accounts());
+    }
+
+    @Test
+    void axisAmountsAreShort() {
+        java.util.Currency usd = java.util.Currency.getInstance("USD");
+        assertEquals("$0", RowRenderer.compactMoney(0, usd));
+        assertEquals("$750", RowRenderer.compactMoney(750, usd));
+        assertEquals("$2.5k", RowRenderer.compactMoney(2500, usd));
+        assertEquals("$15k", RowRenderer.compactMoney(15000, usd));
+        assertEquals("\u2212$5k", RowRenderer.compactMoney(-5000, usd));
+        assertEquals("$1.25M", RowRenderer.compactMoney(1_250_000, usd));
     }
 }

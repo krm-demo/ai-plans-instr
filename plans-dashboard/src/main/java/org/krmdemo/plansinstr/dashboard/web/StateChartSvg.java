@@ -154,9 +154,10 @@ public final class StateChartSvg {
     }
 
     private static Element badge(Document doc, String status, Box box, boolean half) {
-        // a box: on its top right corner; one half of a failure pair: right of the pair, on its middle
-        double cx = half ? box.x() + box.width() + 18 : box.x() + box.width() - 4;
-        double cy = half ? box.y() + box.height() / 2 : box.y() + 2;
+        // a box: centred on its top right corner, so it covers no letter of the status; one half of a failure pair:
+        // right of the pair, on its middle
+        double cx = half ? box.x() + box.width() + 18 : box.x() + box.width() + 2;
+        double cy = half ? box.y() + box.height() / 2 : box.y() - 2;
         Element g = doc.createElement("g");
         g.setAttribute("class", "sc-count");
         g.setAttribute("data-count", status);

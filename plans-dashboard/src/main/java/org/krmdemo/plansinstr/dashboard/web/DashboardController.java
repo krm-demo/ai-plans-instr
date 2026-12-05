@@ -63,6 +63,9 @@ public class DashboardController {
         this.sessions = sessions;
     }
 
+    /** The Time-Line's grid: a line every five minutes of the clock. */
+    static final Duration TIME_LINE_GRID = Duration.ofMinutes(5);
+
     @GetMapping("/")
     public String page(@RequestParam(name = "range", required = false) String range, Model model) {
         TimeRange chosen = TimeRange.parse(range);
@@ -77,6 +80,8 @@ public class DashboardController {
         model.addAttribute("stateChart", stateChart.svg());
         model.addAttribute("timeLineSpan", props.timeLineSpan().toSeconds());
         model.addAttribute("timeLineNow", props.timeLineNow());
+        model.addAttribute("timeLineGrid", TIME_LINE_GRID.toSeconds());
+        model.addAttribute("scaleTicks", ExecutionBoard.MAX_SCALE_STEPS);
         model.addAttribute("tick", props.mock().tick().toMillis());
         model.addAttribute("throttleSlots", RowRenderer.THROTTLE_SLOTS);
         model.addAttribute("retrySlots", RowRenderer.RETRY_SLOTS);

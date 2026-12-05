@@ -123,9 +123,8 @@ class SseLivePagePicturesTest {
         for (String broken : List.of("NaN", "undefined", "null", "Infinity")) {
             assertFalse(text.contains(broken), "\"" + broken + "\" on the page:\n" + text);
         }
-        chrome.executeCdpCommand("Emulation.setDeviceMetricsOverride", Map.of(
-                "width", screen.width, "height", screen.height, "deviceScaleFactor", screen.scale, "mobile", screen.mobile));
-        long overflow = (Long) js("return document.documentElement.scrollWidth - window.innerWidth");
+        // a phone shows a page wider than its screen smaller, so window.innerWidth grows with it: measure by the screen
+        long overflow = (Long) js("return document.documentElement.scrollWidth") - screen.width;
         assertTrue(overflow <= 0, "the page is " + overflow + "px wider than the screen: it scrolls sideways");
     }
 

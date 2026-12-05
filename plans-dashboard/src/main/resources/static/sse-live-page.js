@@ -7,9 +7,11 @@ const root = document.documentElement;
 const seqs = new Map();       // row key -> seq of the last event applied (the last event wins)
 const statuses = new Map();   // row key -> last status, to show transitions on the state chart
 
-// text: [data-text=k] gets text[k], with a short split-flap turn when it changes
+// text: [data-text=k] gets text[k], with a short split-flap turn when it changes; [data-title=k] gets it as its
+// hover text
 function texts(scope, text) {
   for (const [k, v] of Object.entries(text || {})) {
+    for (const el of scope.querySelectorAll(`[data-title="${k}"]`)) el.title = v;
     for (const el of scope.querySelectorAll(`[data-text="${k}"]`)) {
       if (el.textContent !== v) {
         el.textContent = v;
@@ -32,12 +34,12 @@ function vars(el, values) {
   }
 }
 
-function lane(box, id, title) {
+function lane(box, id, text) {
   let el = box.querySelector(`[data-lane="${id}"]`);
   if (!el) {
     el = box.querySelector('template[data-lane]').content.firstElementChild.cloneNode(true);
     el.dataset.lane = id;
-    texts(el, { lane: title });
+    texts(el, { laneName: text.planName, laneRoute: text.planRoute });
     box.append(el);
   }
   return el.querySelector('[data-lane-track]');
@@ -48,7 +50,7 @@ function upsert(ev) {
   if (ev.seq <= (seqs.get(r.key) ?? -1)) return;
   seqs.set(r.key, ev.seq);
   for (const box of document.querySelectorAll('[data-rows]')) {
-    const host = box.dataset.rows === 'lanes' ? lane(box, r.lane, ev.execution.plan.title) : box;
+    const host = box.dataset.rows === 'lanes' ? lane(box, r.lane, r.text) : box;
     let el = host.querySelector(`:scope > [data-key="${r.key}"]`);
     if (!el) {
       el = box.querySelector(':scope > template[data-row]').content.firstElementChild.cloneNode(true);

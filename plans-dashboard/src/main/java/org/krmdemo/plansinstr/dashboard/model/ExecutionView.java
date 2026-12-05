@@ -128,6 +128,18 @@ public record ExecutionView(
             Objects.requireNonNull(currency, "currency");
         }
 
+        /** The first line of a two-line label: the title up to the accounts ("rebalancing · user-03"). */
+        public String name() {
+            int i = title.indexOf(" · DDA ");
+            return i < 0 ? title : title.substring(0, i);
+        }
+
+        /** The second line of a two-line label: the accounts ("DDA …0003 → INV …0003"); empty if the title has none. */
+        public String accounts() {
+            int i = title.indexOf(" · DDA ");
+            return i < 0 ? "" : title.substring(i + 3);
+        }
+
         /** From the plan instructions an execution embeds. */
         public static PlanRef of(PlanInstructions plan) {
             ThresholdsInfo t = plan.thresholdInfo();

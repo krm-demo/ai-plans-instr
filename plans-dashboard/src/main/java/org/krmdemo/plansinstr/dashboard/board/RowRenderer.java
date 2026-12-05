@@ -87,6 +87,8 @@ public final class RowRenderer {
 
         Map<String, String> text = new LinkedHashMap<>();
         text.put("plan", v.plan().title());
+        text.put("planName", v.plan().name());
+        text.put("planRoute", v.plan().accounts());
         text.put("status", v.auditStatus().name());
         text.put("phase", phase.label());
         text.put("scheduled", timeText(v.scheduledAt()));
@@ -102,6 +104,13 @@ public final class RowRenderer {
             case BEING_EXECUTED -> "running";
             case EXECUTED -> duration(v.durationAt(v.finishedAt()));
         });
+        // the Main view has its own column for the scheduled time: no "due …" there
+        text.put("took", switch (phase) {
+            case TO_BE_EXECUTED -> "waiting";
+            case BEING_EXECUTED -> "running";
+            case EXECUTED -> duration(v.durationAt(v.finishedAt()));
+        });
+        text.put("scaleTip", scaleTip(text));
 
         Map<String, Double> vars = new LinkedHashMap<>();
         vars.put("x", number(a.currentBalance()));
@@ -126,6 +135,32 @@ public final class RowRenderer {
             vars.put(prefix + i + "s", d == null ? null : seconds(d.from()));
             vars.put(prefix + i + "e", d == null ? null : seconds(d.to()));
         }
+    }
+
+    /** The hover text of an Amount-Scale track: every amount of the row with its name. */
+    private static String scaleTip(Map<String, String> text) {
+        StringBuilder tip = new StringBuilder();
+        for (String[] kv : new String[][]{{"x", "balance x"}, {"a", "swept-in max A"}, {"l", "swept-out max L"},
+                {"band", "threshold band"}, {"totalSwept", "total swept"}}) {
+            String value = text.get(kv[0]);
+            if (value != null && !value.isEmpty()) {
+                tip.append(tip.isEmpty() ? "" : "\n").append(kv[1]).append(": ").append(value);
+            }
+        }
+        return tip.toString();
+    }
+
+    /** A short amount for an axis: "$0", "$2.5k", "−$5k", "$1.2M". */
+    public static String compactMoney(double amount, Currency currency) {
+        double abs = Math.abs(amount);
+        String number = abs >= 1_000_000 ? trim(abs / 1_000_000) + "M"
+                : abs >= 1_000 ? trim(abs / 1_000) + "k"
+                : trim(abs);
+        return (amount < 0 && !number.equals("0") ? "\u2212" : "") + currency.getSymbol(Locale.US) + number;
+    }
+
+    private static String trim(double v) {
+        return BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     private static String band(ExecutionView.PlanRef plan, Currency cur) {
