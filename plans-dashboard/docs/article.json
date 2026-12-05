@@ -3,24 +3,17 @@
   "kind": "article",
   "category": "projects",
   "languages": [
-    "en",
-    "ru"
+    "en"
   ],
   "title": {
     "en": {
       "full": "A dashboard that the server keeps live",
       "medium": "A live SSE dashboard",
       "short": "Live dashboard"
-    },
-    "ru": {
-      "full": "Дашборд, который держит живым сервер",
-      "medium": "Живой SSE-дашборд",
-      "short": "Живой дашборд"
     }
   },
   "summary": {
-    "en": "PlanExecutions in four views, kept current by Server-Sent Events: Java renders, CSS places, the script only binds. Live at plans-dashboard.krm-demo.org, redeployed on every push.",
-    "ru": "PlanExecutions в четырёх видах, обновляются через Server-Sent Events: Java рисует, CSS расставляет, скрипт только связывает. Живьём на plans-dashboard.krm-demo.org, выкатывается на каждый push."
+    "en": "PlanExecutions in four views, kept current by Server-Sent Events: Java renders, CSS places, the script only binds. Live at plans-dashboard.krm-demo.org, redeployed on every push."
   },
   "icon": {
     "large": "icons/plans-dashboard.svg",
