@@ -1,0 +1,21 @@
+# TEMPORARY (branch dashboard-pictures only, removed before merge): prints the pictures of SseLivePagePicturesTest
+# into the log, for a review from a session that cannot download artifacts.
+name: tmp-pictures
+on:
+  push:
+    branches: [dashboard-pictures]
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -q -pl plans-dashboard -am test -Dtest=SseLivePagePicturesTest -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true || true
+      - run: |
+          for f in $(find plans-dashboard/target -name '*.png' | sort); do
+            echo "PNG $(basename "$f") $(base64 -w0 "$f")"
+          done
