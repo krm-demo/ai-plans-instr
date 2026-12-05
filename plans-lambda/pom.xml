@@ -78,6 +78,12 @@
             <artifactId>dynamodb-enhanced</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- manual tests: the same CRUD by id against S3 (one JSON object per plan) -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- manual tests: H2 in memory, a local target of the benchmark (version from the Spring Boot BOM) -->
         <dependency>
             <groupId>com.h2database</groupId>

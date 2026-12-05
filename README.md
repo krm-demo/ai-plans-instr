@@ -61,7 +61,7 @@ plans-dashboard/                the live SSE page of PlanExecutions (Spring Boot
                                 https://plans-dashboard.krm-demo.org/, see plans-dashboard/README.md
 infra/template.yaml             AWS: network, Postgres, Lambdas, HTTP API
 infra/github-oidc.yaml          AWS one-time: lets GitHub deploy without keys
-infra/manual-tests.yaml         AWS: the databases of the manual tests (Aurora Serverless v2, DynamoDB)
+infra/manual-tests.yaml         AWS: the databases of the manual tests (Aurora Serverless v2, DynamoDB, S3)
 infra/manual-tests-role.yaml    AWS one-time: the role of the workflows manual-tests and aurora
 infra/plans-dashboard-ec2.yaml  AWS: the dashboard's EC2 instance, Caddy (HTTPS), DNS, idle stop
 infra/github-oidc-role.yaml     AWS one-time: the role krm-demo-github-infra of the dashboard workflows
@@ -89,7 +89,7 @@ drain-to.sh, drain-to-java      copy this repo into another folder, see drain-to
 
 The tests tagged `manual` (`CrudBenchmarkTest` in plans-lambda) run the same CRUD scenario on
 local databases (H2, embedded Postgres, DynamoDB Local) and on AWS ones (Aurora Serverless v2
-PostgreSQL, DynamoDB). The normal build skips them; the workflow **manual-tests** runs them by
+PostgreSQL, DynamoDB, S3 by id). The normal build skips them; the workflow **manual-tests** runs them by
 hand and shows the report on the summary page of the run. Details: [plans-lambda/README.md](plans-lambda/README.md).
 
 ### One-time setup: the repository variable `MANUAL_TESTS_ROLE_ARN`

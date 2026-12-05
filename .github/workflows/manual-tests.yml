@@ -3,16 +3,24 @@ run-name: manual-tests ${{ github.ref_name }} (${{ inputs.plans || '10000' }} pl
 
 # Started by hand only (Actions > manual-tests > Run workflow). Runs the tests tagged "manual"
 # (CrudBenchmarkTest): the same CRUD scenario on local databases (H2, Zonky's embedded Postgres,
-# DynamoDB Local) and on cloud ones (Aurora Serverless v2 PostgreSQL, DynamoDB), and shows the
+# DynamoDB Local) and on cloud ones (Aurora Serverless v2 PostgreSQL, DynamoDB, S3 by id), and shows the
 # page that the test writes (target/manual-tests/summary.md) on the summary page of the run.
 #
-#   1. .github/actions/aurora up: creates Aurora and the DynamoDB table if they are not there
+#   1. .github/actions/aurora up: creates Aurora, the DynamoDB table and the S3 bucket if they are not there
 #      (about 10 minutes), starts the cluster if someone stopped it; a paused one wakes up on
 #      the first connection (about 15 s), the test waits for it;
 #   2. .github/actions/aurora open: port 5432 for the IP of this runner only (close at the end);
 #   3. runs the tests, writes the summary.
 # To create, stop or delete the databases without the tests: the workflow "aurora".
-# The databases stay: Aurora pauses itself after 15 idle minutes, DynamoDB costs nothing idle.
+# The databases stay: Aurora pauses itself after 15 idle minutes, DynamoDB and the empty bucket cost nothing idle.
+#
+# NOT FREE. A run of 10 000 plans costs about $0.25-0.45 (us-east-1, 2026-12):
+#   Aurora   ~$0.05-0.25  0.5-2 ACU for the run plus 15 idle minutes before it pauses ($0.12 per ACU-hour)
+#   DynamoDB ~$0.06       30 000 writes x 3 write units (table + 2 indexes), $0.625 per million
+#   S3       ~$0.10       20 000 PUTs at $0.005 per 1 000 (GETs and HEADs cost almost nothing)
+# plus about $4 a month while the stack exists (Aurora's public IPv4 $3.65, its password $0.40).
+# The report of the run works out the cost of that run (BenchCost); details: plans-lambda/README.md.
+# The same code on the same AWS gives the same numbers: run it again when something changed.
 #
 # One-time setup: deploy infra/manual-tests-role.yaml and save its RoleArn as the repository
 # variable MANUAL_TESTS_ROLE_ARN (Settings > Secrets and variables > Actions > Variables).
@@ -20,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       plans:
-        description: How many plans to create, load, update and delete
+        description: How many plans to create, load, update and delete (10 000 cost about $0.25-0.45 in AWS)
         default: '10000'
       aurora:
         description: Aurora Serverless v2 PostgreSQL
@@ -28,6 +36,10 @@ on:
         default: true
       dynamodb:
         description: DynamoDB
+        type: boolean
+        default: true
+      s3:
+        description: S3 (create, load, update, delete by id; S3 cannot search)
         type: boolean
         default: true
 
@@ -43,16 +55,17 @@ env:
   AWS_REGION: ${{ vars.MANUAL_TESTS_REGION || 'us-east-1' }}
   STACK: plans-manual-tests
   PLANS: ${{ inputs.plans || '10000' }}
-  # without the role (not set up yet) only the embedded Postgres takes part
   # without the role (not set up yet) only the embedded databases take part
   WITH_AWS: ${{ vars.MANUAL_TESTS_ROLE_ARN != '' }}
   WITH_AURORA: ${{ vars.MANUAL_TESTS_ROLE_ARN != '' && (github.event_name != 'workflow_dispatch' || inputs.aurora) }}
   WITH_DYNAMODB: ${{ vars.MANUAL_TESTS_ROLE_ARN != '' && (github.event_name != 'workflow_dispatch' || inputs.dynamodb) }}
+  WITH_S3: ${{ vars.MANUAL_TESTS_ROLE_ARN != '' && (github.event_name != 'workflow_dispatch' || inputs.s3) }}
 
 jobs:
   manual-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Aurora ~25, DynamoDB ~35 and S3 ~70 minutes for 10 000 plans (one request at a time)
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -70,6 +83,8 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           role-duration-seconds: 7200
 
+      # Not free: Aurora is paid by the minute from here until 15 minutes after the run, DynamoDB
+      # and S3 per request. The report at the end gives the estimate for this run.
       - name: Databases are up (created when missing, started when stopped)
         if: env.WITH_AWS == 'true'
         uses: ./.github/actions/aurora
@@ -87,6 +102,7 @@ jobs:
         run: |
           [ "$WITH_AURORA" = "true" ] || echo "PLANS_PG_URL=" >> "$GITHUB_ENV"
           [ "$WITH_DYNAMODB" = "true" ] || echo "PLANS_DDB_TABLE=" >> "$GITHUB_ENV"
+          [ "$WITH_S3" = "true" ] || echo "PLANS_S3_BUCKET=" >> "$GITHUB_ENV"
 
       - name: Manual tests
         run: mvn -B -pl plans-lambda -am test -Dgroups=manual -Dtests.excluded=none -Dmanual.plans=$PLANS

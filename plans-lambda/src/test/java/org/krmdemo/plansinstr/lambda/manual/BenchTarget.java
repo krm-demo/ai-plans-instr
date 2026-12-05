@@ -47,6 +47,14 @@ interface BenchTarget extends AutoCloseable {
 
     boolean delete(UUID planId);
 
+    /**
+     * Whether the target can search at all ({@link #lookup}, {@link #byUser}, {@link #byDdaAccount}).
+     * S3 cannot: it only stores and returns objects by key, so the benchmark skips the searches.
+     */
+    default boolean searches() {
+        return true;
+    }
+
     /** The user's most recently updated plan of the type that is not cancelled. */
     Optional<PlanInstructions> lookup(String userId, PlanType planType);
 

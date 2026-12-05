@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * <ol>
  *   <li>create {@code manual.plans} plans (10 000 by default), ten per user;</li>
  *   <li>load each of them, update each of them (optimistic locking);</li>
- *   <li>per user: lookup, the user's plans, the user's active plans, the plans of the DDA account;</li>
+ *   <li>per user (not on S3, which cannot search): lookup, the user's plans, the user's active plans, the plans of the DDA account;</li>
  *   <li>Postgres only: the newest plan of every user, with {@code DISTINCT ON};</li>
  *   <li>delete each of them.</li>
  * </ol>
@@ -51,7 +51,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * <p>Tagged {@code manual}: the normal build skips it; the {@code manual-tests} workflow runs it.
  * The local targets (H2, the embedded Postgres, the embedded DynamoDB) always take part. Aurora takes part when {@code PLANS_PG_URL},
  * {@code PLANS_PG_USER} and {@code PLANS_PG_PASSWORD} are set, DynamoDB when
- * {@code PLANS_DDB_TABLE} is set (and AWS credentials and region are in the environment).
+ * {@code PLANS_DDB_TABLE} is set, S3 when {@code PLANS_S3_BUCKET} is set (both with AWS credentials
+ * and region in the environment).
  *
  * <p>The test explains its own numbers: {@link BenchReport} writes
  * {@code target/manual-tests/summary.md} (what was measured, how to read p50/p95/p99, the local
@@ -123,6 +124,16 @@ class CrudBenchmarkTest {
         }
     }
 
+    @Test
+    @Order(6)
+    void s3() throws IOException {
+        String bucket = System.getenv("PLANS_S3_BUCKET");
+        assumeTrue(bucket != null && !bucket.isBlank(), "PLANS_S3_BUCKET is not set");
+        try (S3Target s3 = S3Target.aws(bucket)) {
+            run(s3, null, prefix -> 0);
+        }
+    }
+
     // ---------------------------------------------------------------- the scenario
 
     private interface Cleaner {
@@ -177,34 +188,36 @@ class CrudBenchmarkTest {
                 assertEquals(2L, saved.version());
             }
 
-            OpStats lookup = add(stats, "search: lookup(user, type)");
-            OpStats byUser = add(stats, "search: plans of a user");
-            OpStats byUserActive = add(stats, "search: active plans of a user");
-            OpStats byDda = add(stats, "search: plans of a DDA account");
-            int found = 0;
-            for (int u = 0; u < users; u++) {
-                String userId = userPrefix + u;
-                long t0 = System.nanoTime();
-                found += db.lookup(userId, PlanType.RECURRING_INVESTMENT).isPresent() ? 1 : 0;
-                lookup.since(t0);
+            if (db.searches()) {
+                OpStats lookup = add(stats, "search: lookup(user, type)");
+                OpStats byUser = add(stats, "search: plans of a user");
+                OpStats byUserActive = add(stats, "search: active plans of a user");
+                OpStats byDda = add(stats, "search: plans of a DDA account");
+                int found = 0;
+                for (int u = 0; u < users; u++) {
+                    String userId = userPrefix + u;
+                    long t0 = System.nanoTime();
+                    found += db.lookup(userId, PlanType.RECURRING_INVESTMENT).isPresent() ? 1 : 0;
+                    lookup.since(t0);
 
-                t0 = System.nanoTime();
-                int all = db.byUser(userId, null).size();
-                byUser.since(t0);
-                assertEquals(Math.min(PLANS_PER_USER, PLANS), all, "plans of " + userId);
+                    t0 = System.nanoTime();
+                    int all = db.byUser(userId, null).size();
+                    byUser.since(t0);
+                    assertEquals(Math.min(PLANS_PER_USER, PLANS), all, "plans of " + userId);
 
-                t0 = System.nanoTime();
-                db.byUser(userId, PlanStatus.ACTIVE).forEach(p -> assertEquals(PlanStatus.ACTIVE, p.planStatus()));
-                byUserActive.since(t0);
+                    t0 = System.nanoTime();
+                    db.byUser(userId, PlanStatus.ACTIVE).forEach(p -> assertEquals(PlanStatus.ACTIVE, p.planStatus()));
+                    byUserActive.since(t0);
 
-                t0 = System.nanoTime();
-                int dda = db.byDdaAccount("DDA-" + userId).size();
-                byDda.since(t0);
-                assertEquals(all, dda, "plans of DDA-" + userId);
+                    t0 = System.nanoTime();
+                    int dda = db.byDdaAccount("DDA-" + userId).size();
+                    byDda.since(t0);
+                    assertEquals(all, dda, "plans of DDA-" + userId);
+                }
+                assertTrue(found > 0, "lookup found nothing");
             }
-            assertTrue(found > 0, "lookup found nothing");
 
-            if (db.latestPlanPerUser(userPrefix).isPresent()) {
+            if (db.searches() && db.latestPlanPerUser(userPrefix).isPresent()) {
                 OpStats distinctOn = add(stats, "search: newest plan per user");
                 for (int i = 0; i < 10; i++) {
                     long t0 = System.nanoTime();
@@ -236,8 +249,11 @@ class CrudBenchmarkTest {
         return s;
     }
 
-    private static void report(BenchTarget db, Duration firstConnect, int removed, List<OpStats> stats) {
+    private static void report(BenchTarget db, Duration firstConnect, int removed, List<OpStats> stats)
+            throws IOException {
         REPORT.add(new BenchReport.Result(db.kind(), db.name(), db.about(), firstConnect, removed, List.copyOf(stats)));
+        // after every target, not only at the end: a run that hits the job timeout still shows what it measured
+        REPORT.write(REPORTS);
     }
 
     private static PlanInstructions newPlan(String userId, PlanType type) {

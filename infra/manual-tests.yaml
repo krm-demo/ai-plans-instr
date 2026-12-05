@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   plans: the databases of the manual tests (.github/workflows/manual-tests.yml).
   Aurora Serverless v2 PostgreSQL that pauses itself when idle (0 ACU: only storage is paid),
-  and a DynamoDB table on demand. The workflow deploys this stack itself (a no-op when nothing
+  a DynamoDB table on demand and an S3 bucket. The workflow deploys this stack itself (a no-op when nothing
   changed), so a deleted stack comes back on the next run.
 
 Parameters:
@@ -110,6 +110,28 @@ Resources:
             - { AttributeName: id, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
 
+  # The same plans in S3: one JSON object per plan (plans/<id>.json). Private, encrypted;
+  # objects that a broken run leaves behind go away by themselves after a day.
+  PlansBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete          # the "down" command of .github/actions/aurora empties it first
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub plans-manual-tests-${AWS::AccountId}-${AWS::Region}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: leftovers
+            Status: Enabled
+            ExpirationInDays: 1
+
 Outputs:
   ClusterId:
     Value: !Ref DbCluster
@@ -123,3 +145,5 @@ Outputs:
     Value: !GetAtt DbSecurityGroup.GroupId
   TableName:
     Value: !Ref PlansTable
+  BucketName:
+    Value: !Ref PlansBucket
