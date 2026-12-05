@@ -77,10 +77,13 @@ table.main { width: 100%; border-collapse: collapse; font-size: 13px; }
 .main [data-status=SWEPT_IN] td.swept { color: var(--in); }
 .main [data-status=SWEPT_OUT] td.swept { color: var(--out); }
 .main [data-phase=TO_BE_EXECUTED] .duration { color: var(--muted); font-style: italic; }
+/* the time slot of the execution (2nd column of the plans-table views): which run of the plan; its offset small */
+.slot { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.slot small { color: var(--muted); font-size: 11px; }
 .plan { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
 
 /* ---- 2. Amount-Scale: left edge --min, right edge --max, --steps equal steps between (a gridline and a tick each) ---- */
-#scale { --cols: 230px minmax(0, 1fr) 104px 156px 84px; }
+#scale { --cols: 230px 150px minmax(0, 1fr) 104px 156px 84px; }
 .sc-row { display: grid; grid-template-columns: var(--cols); gap: 12px; align-items: center; min-height: 38px;
   border-bottom: 1px solid #f1f5f9; font-size: 12px; }
 .sc-head { min-height: 28px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -233,9 +236,10 @@ footer.info a:hover { color: #fff; border-bottom-color: #e2e8f0; }
   table.main, .main tbody { display: block; }
   .main thead { display: none; }
   .main tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; padding: 8px 4px;
-    grid-template-areas: "plan plan plan" "status swept took" "sched sched retries"; border-bottom: 1px solid var(--line); }
+    grid-template-areas: "plan plan plan" "slot slot slot" "status swept took" "sched sched retries"; border-bottom: 1px solid var(--line); }
   .main td { padding: 0; border: 0; }
   .main td.plan { grid-area: plan; max-width: none; white-space: normal; font-weight: 600; }
+  .main td.slot { grid-area: slot; font-size: 12px; }
   .main td.status { grid-area: status; }
   .main td.swept { grid-area: swept; }
   .main td.duration { grid-area: took; }
@@ -246,8 +250,9 @@ footer.info a:hover { color: #fff; border-bottom-color: #e2e8f0; }
 
   /* Amount-Scale: label and status, then the track across the whole width, then balance and duration */
   .sc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 8px 0;
-    grid-template-areas: "label status" "track track" "balance duration"; }
+    grid-template-areas: "label status" "slot slot" "track track" "balance duration"; }
   .sc-row > .label { grid-area: label; }
+  .sc-row > .slot { grid-area: slot; flex-direction: row; gap: 6px; }
   .sc-row > .sc-track { grid-area: track; }
   .sc-row > .balance { grid-area: balance; text-align: left; }
   .sc-row > .status { grid-area: status; }
