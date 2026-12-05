@@ -253,16 +253,23 @@ footer.info a:hover { color: #fff; border-bottom-color: #e2e8f0; }
   .sc-row > .status { grid-area: status; }
   .sc-row > .duration { grid-area: duration; }
   .sc-row > .balance::before { content: "balance x "; color: var(--muted); font-weight: 500; }
+  .sc-row > .balance:empty::before { content: none; }
   .sc-head { grid-template-areas: "ticks ticks"; padding: 0 0 6px; }
   .sc-head > span:not(.sc-ticks) { display: none; }
   .sc-head > .sc-ticks { grid-area: ticks; }
 
   /* Time-Line: each label above its lane, the lane across the whole width */
   .tl-axis, .tl .legend { margin-left: 0; }
+  .tl-axis > :last-child { visibility: hidden; }   /* the right end: no room next to "now" */
   .tl-lane { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-top: 6px; }
   .tl-viewport { height: 34px; }
   .tl-bar { top: 6px; bottom: 6px; }
   .tl-wait { top: 11px; bottom: 11px; }
+}
+
+/* ---- "reduce motion": no transitions and no pulsing; the Time-Line moves in steps of a tick ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
 /* ---- the error page ---- */

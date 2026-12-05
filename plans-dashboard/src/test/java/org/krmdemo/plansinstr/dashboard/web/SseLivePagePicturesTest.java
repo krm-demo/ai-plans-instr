@@ -95,19 +95,22 @@ class SseLivePagePicturesTest {
         chrome.executeCdpCommand("Emulation.setDeviceMetricsOverride", Map.of(
                 "width", screen.width, "height", screen.height, "deviceScaleFactor", screen.scale,
                 "mobile", screen.mobile));
+        // "reduce motion": no value is caught in the middle of its split-flap turn, no bar in the middle of growing
+        chrome.executeCdpCommand("Emulation.setEmulatedMedia", Map.of("features",
+                List.of(Map.of("name", "prefers-reduced-motion", "value", "reduce"))));
         chrome.get("http://localhost:" + port + "/#" + view.id());
         long until = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (!live(view)) {
             assertTrue(System.nanoTime() < until, view + ": no live data in 20 s");
             sleep(100);
         }
-        sleep(1500);   // a few clock ticks: the bars have grown and the transitions have ended
+        sleep(1500);   // a few clock ticks: the running bar has grown
 
         // the picture first, so a failed check below still has one: the whole page, as tall as its content
         long height = Math.max(screen.height, (Long) js("return document.documentElement.scrollHeight"));
         chrome.executeCdpCommand("Emulation.setDeviceMetricsOverride", Map.of(
                 "width", screen.width, "height", height, "deviceScaleFactor", screen.scale, "mobile", screen.mobile));
-        sleep(300);
+        sleep(100);
         Map<String, Object> shot = chrome.executeCdpCommand("Page.captureScreenshot", Map.of("format", "png"));
         byte[] png = Base64.getDecoder().decode((String) shot.get("data"));
         reporter.publishFile(view.id() + "-" + screen.name().toLowerCase() + ".png", MediaType.parse("image/png"),

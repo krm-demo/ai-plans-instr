@@ -6,6 +6,8 @@
 const root = document.documentElement;
 const seqs = new Map();       // row key -> seq of the last event applied (the last event wins)
 const statuses = new Map();   // row key -> last status, to show transitions on the state chart
+// "reduce motion" (a setting of the system or the browser): values change without the split-flap turn and the flash
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // text: [data-text=k] gets text[k], with a short split-flap turn when it changes; [data-title=k] gets it as its
 // hover text
@@ -15,7 +17,9 @@ function texts(scope, text) {
     for (const el of scope.querySelectorAll(`[data-text="${k}"]`)) {
       if (el.textContent !== v) {
         el.textContent = v;
-        el.animate?.([{ transform: 'rotateX(90deg)' }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+        if (!calm.matches) {
+          el.animate?.([{ transform: 'rotateX(90deg)' }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+        }
       }
     }
   }
@@ -64,7 +68,7 @@ function upsert(ev) {
   }
   const before = statuses.get(r.key);
   statuses.set(r.key, r.status);
-  if (before && before !== r.status) {
+  if (before && before !== r.status && !calm.matches) {
     document.querySelector(`#chart [data-status="${r.status}"]`)
       ?.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 500 });
   }
