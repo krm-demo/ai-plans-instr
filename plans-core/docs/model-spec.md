@@ -28,7 +28,7 @@ queries, and the whole record in `payload`. When a record is read back, the colu
 | Table | Columns | Payload | Written by |
 | --- | --- | --- | --- |
 | `plan_instructions` (`plans-lambda`, Flyway V1–V2) | `id`, `version`, `last_updated_at`, `last_updated_reason` | `PlanInstructions` | the REST API (Lambda) |
-| `plan_execution` (`plans-exec`, `plan_execution.sql`, not a migration yet) | `id`, `version`, `last_updated_at`, `last_updated_reason`, `scheduled_at`, `visible_at`, `finished`, `audit_status`, `derived_prop_one`, `derived_prop_two` | `PlanExecution` | the saga (`plans-exec`) |
+| `plan_execution` (`plans-exec`, `plan_execution.sql`, not a migration yet) | `id`, `version`, `last_updated_at`, `last_updated_reason`, `scheduled_at`, `visible_at`, `finished`, `audit_status`, `balance`, `swept_in_max`, `swept_out_max` | `PlanExecution` | the saga (`plans-exec`) |
 
 There is no foreign key between them: an execution embeds a **copy** of the plan instructions (§3).
 
@@ -84,8 +84,10 @@ retrievers and applies their events.
 | `planInstr` | `$.planInstr` | `schedule`: a copy of the plan instructions at that moment | §2, frozen for this run: a later edit of the plan does not change it | | §2 is read from here |
 | `scheduledAt` | `col:scheduled_at`, `$.scheduledAt` | `schedule` | when it is due | `2026-12-02T16:10:00Z` | Main: *Scheduled*; Time-Line: the due tick; planned: 1st of the timing columns |
 | `auditStatus` | `col:audit_status`, `$.auditStatus` | `apply`: `AuditStatus.merge` of the events (the first failure sticks) | §5 | `SWEPT_OUT` | now: Main and Amount-Scale; planned: **the 2nd column of every plans-table view**; State-chart: the counts |
-| `derivedPropOne` | `col:derived_prop_one`, `$.derivedPropOne` | `apply`, from `PROP_ONE` | written by exactly one event type (as the code documents it: the balance minus *T*<sub>max</sub>) | `5049.89` | Amount-Scale: the balance mark |
-| `derivedPropTwo` | `col:derived_prop_two`, `$.derivedPropTwo` | `apply`, from `PROP_TWO` | written by exactly one event type (the result of the branch check) | `10839.93` | Amount-Scale: a mark |
+| `balance` | `col:balance`, `$.balance` | `apply`, from `BALANCE` | *x*: the DDA's balance | `5549.89` | Amount-Scale: the balance mark |
+| `sweptInMax` | `col:swept_in_max`, `$.sweptInMax` | `apply`, from `POSITIONS` | *A*: the investment account's market value; more cannot come back | `25000.00` | planned: Main, Amount-Scale |
+| `sweptAmt` | `col:swept_amt`, `$.sweptAmt` | `apply`, from `SWEPT_AMOUNT` | what the money move moves | `230.25` | planned: Main, Amount-Scale |
+| `sweptOutMax` | `col:swept_out_max`, `$.sweptOutMax` | `apply`, from `POSITIONS` | *L*: `TOTAL_MONEY_MOVE_MAX` − the market value; what the investment account can still take | `75000.00` | planned: Main, Amount-Scale |
 | `auditEvents` | `$.auditEvents[*]` | `apply` appends each event | the full history, in order; the source of all timing (§4) | 4 events | planned: the timing columns and the Time-Line bars |
 | `version` | `col:version` | the repository | optimistic locking (`null` before insert) | | not shown |
 | `visibleAt` | `col:visible_at` | the poller | the lease: claimable when `visible_at <= now` | | not shown |
@@ -100,57 +102,106 @@ Amounts are `numeric(18,2)`: the constructor rounds to 2 decimals (half-even), s
 | `finished` (`col:finished`) | `auditStatus.isFinal()` | an auxiliary boolean, copied into a column only for the poller's index |
 | `hasUnknownEvents()` | `$.auditEvents[*]` has an `UnknownAuditEvent` | auxiliary boolean: do not run the next stage |
 | `replay()` | the events applied again to a fresh execution | a check of a stored row, equal to it unless changed some other way |
-| the balance *x* (dashboard) | `derivedPropOne` + *T*<sub>max</sub> | display |
 | `ExecutionPhase` (dashboard) | `auditStatus` and whether it started | the header's counts: to be executed, being executed, executed |
 | the execution's start, end and duration | the first event's processing begin and the last event's processing end (§4) | display |
 | retries, waits, exchange durations | the attempts of the events (§4) | display |
-| the swept amount (dashboard *Total swept*) | to decide (§7) | display |
+| the money-move stages | `MoneyMoveStage.after(auditStatus)`: `SWEPT_IN` → trade, transfer; `SWEPT_OUT` → transfer, trade | where the execution is forwarded |
+| the dashboard's *Total swept* | the sum of `sweptAmt` | display |
 
-## 4. `AuditEvent` (`plans-core`, `model/events/AuditEvent.java`) and its types (`plans-exec`)
+## 4. `AuditEvent` (`plans-core`, `model/events/`)
 
 The result of one exchange of the pipeline with a retriever. Each retriever produces exactly one event type, and
-each type comes from one retriever. The interface is open: the types live next to their retrievers, outside
-`plans-core`. In JSON the type is `__eventType__`; a type this build does not know is read as
-`UnknownAuditEvent` and written back unchanged.
+each type comes from one retriever. The hierarchy is **sealed**, and all of it lives in `plans-core`
+(`model/events/`); the retrievers live in `plans-exec`:
 
-### Persistent properties: today
+```
+sealed AuditEvent                      timeline(), status(), derive(…), withTimeline(…)
+├── sealed DataAuditEvent              a data retriever fetches a value
+│   ├── BalanceAuditEvent      BALANCE     ← BalanceRetriever
+│   └── PositionsAuditEvent    POSITIONS   ← PositionsRetriever
+├── sealed CheckAuditEvent             a check retriever fetches nothing, it validates
+│   ├── CheckOneAuditEvent     CHECK_ONE   ← CheckOneRetriever
+│   ├── CheckLowAuditEvent     CHECK_LOW   ← CheckLowRetriever
+│   └── CheckHighAuditEvent    CHECK_HIGH  ← CheckHighRetriever
+├── SweptAmountAuditEvent      SWEPT_AMOUNT ← SweptAmountRetriever (calculates, calls nothing)
+└── UnknownAuditEvent          any other __eventType__, kept as it was read
+```
 
-| `__eventType__` | Record | Properties | Statuses | Writes into the execution | Retriever |
-| --- | --- | --- | --- | --- | --- |
-| `PROP_ONE` | `PropOneEvent` | `at`, `status`, `value`, `error` | `CHECK_ONE_PASSED`, `CHECK_ONE_FAILED`, `CHECK_ONE_TIMEOUT` | `derivedPropOne` | check one: the initial verification, which reads the balance |
-| `BALANCE` | `BalanceEvent` | `at`, `status`, `error` | `LOW_BALANCE`, `HIGH_BALANCE` (or the check-one failure when there is no threshold) | nothing | `BalanceRetriever`: the split, calls nothing |
-| `PROP_TWO` | `PropTwoEvent` | `at`, `status`, `value`, `error` | `CHECK_LOW_*` or `CHECK_HIGH_*` (`PASSED`, `FAILED`, `TIMEOUT`) | `derivedPropTwo` | the branch check: low or high |
-| `SWEEP` | `SweepEvent` | `at`, `status`, `error` | `SWEPT_IN`, `SWEPT_OUT`, or the branch's failure | nothing | the sweep that ends the saga |
+In JSON the type is `__eventType__`. The subtypes are listed on `AuditEvent` itself (`@JsonSubTypes`), so a mapper
+needs no registration. A type this build does not know is read as `UnknownAuditEvent` and written back unchanged.
+Because the hierarchy is sealed, a `switch` over an event needs no `default` branch.
 
-`at` is when the retriever produced the event. There are no timing properties beyond it yet, and no attempts:
-`SweepSagaStage` gives each call a timeout, and an exception, a timeout or an empty result becomes the event's
-failure.
+### Persistent properties: the timeline, in the base of every event
 
-### Persistent properties: the timing to add
+`AuditEvent` is the base of the hierarchy (an interface: Java records cannot extend a record). It requires
+`timeline()`, so every event type has the record component `Timeline timeline`, and `withTimeline(…)`, with which
+the pipeline stamps the times it measured (generated by Lombok: `@With` on the component). Both nested records,
+`AuditEvent.Timeline` and `AuditEvent.Attempt`, are in `AuditEvent`:
 
-Every event records its exchange with the retriever. A retriever with retries makes several **attempts** for one
-event, and the event holds all of them. These properties are enough for every bar of the Time-Line:
-
-| Property | On | Meaning |
+| Property | JSON path in an event | Meaning |
 | --- | --- | --- |
-| `processingBegin` | every event | the pipeline starts the exchange with the retriever |
-| `processingEnd` | every event | the event is ready (the last attempt ended, or it gave up) |
-| `attempts[*].attemptBegin` | every attempt | the attempt starts (it may wait for the throttle first) |
-| `attempts[*].exchangeBegin` | every attempt | the call to the retriever's service starts |
-| `attempts[*].attemptEnd` | every attempt | the attempt ends: an answer, an error or a timeout |
+| `timeline.processingBegin` | `$.timeline.processingBegin` | the pipeline starts the exchange with the retriever |
+| `timeline.processingEnd` | `$.timeline.processingEnd` | the event is ready (the last attempt ended, or the pipeline gave up) |
+| `timeline.attempts[*].attemptBegin` | `$.timeline.attempts[*].attemptBegin` | the attempt starts; it may wait for the rate limiter (the throttle) first |
+| `timeline.attempts[*].exchangeBegin` | `$.timeline.attempts[*].exchangeBegin` | the HTTP call to the retriever's service starts |
+| `timeline.attempts[*].attemptEnd` | `$.timeline.attempts[*].attemptEnd` | the attempt ends: an answer, an error or the HTTP timeout |
 
-Example, a `PROP_TWO` with one retry (JSON paths in the `plan_execution` payload; made-up times, the mock does not
-produce events):
+Drawn horizontally, the time line of one exchange with a retriever is:
+
+```
+processingBegin
+  [throttleDelay│exchangeDuration] retryDelay [throttleDelay│exchangeDuration] … [throttleDelay│exchangeDuration]
+                                                                                              processingEnd
+```
+
+A timeline always has at least one attempt; the attempts are in time order, do not overlap, and lie inside
+`[processingBegin, processingEnd]` (checked by the constructors). Only `UnknownAuditEvent` has no timeline (it keeps
+the JSON it was read from).
+
+`SweepSagaStage` measures it today: processing begins when the stage subscribes to the call, the exchange when the
+retriever is invoked on the stage's scheduler, and everything ends when the event or the failure (an exception, a
+timeout, no result) arrives. One attempt per call for now. Planned: a reactive pipeline per retriever, with the HTTP
+timeout, the maximum number of attempts and the throttle, records the three instants of every attempt. An attempt
+produces no event: only the completed `AuditEvent` goes to the Reactor sink, from which the `SseEmitter` pushes it
+to the browser.
+
+### Persistent properties: the event types
+
+| `__eventType__` | Record | Components | Statuses | Writes into the execution | Retriever |
+| --- | --- | --- | --- | --- | --- |
+| `CHECK_ONE` | `CheckOneAuditEvent` | `timeline`, `status`, `error` | `CHECK_ONE_PASSED`, `CHECK_ONE_FAILED`, `CHECK_ONE_TIMEOUT` | nothing | `CheckOneRetriever` (check): the initial verification |
+| `BALANCE` | `BalanceAuditEvent` | `timeline`, `status`, `balance`, `error` | `LOW_BALANCE`, `HIGH_BALANCE`; a failed fetch (or no threshold): `CHECK_ONE_FAILED` / `CHECK_ONE_TIMEOUT` | `balance` | `BalanceRetriever` (data): the DDA's current balance; splits on *T*<sub>max</sub> |
+| `POSITIONS` | `PositionsAuditEvent` | `timeline`, `status`, `marketValue`, `moneyMoveMax`, `error` | the status it found (`LOW_BALANCE` / `HIGH_BALANCE`: no transition); a failed fetch: that branch's `*_FAILED` / `*_TIMEOUT` | `sweptInMax`, `sweptOutMax` | `PositionsRetriever` (data): the investment account's market value |
+| `CHECK_LOW` | `CheckLowAuditEvent` | `timeline`, `status`, `error` | `CHECK_LOW_PASSED`, `CHECK_LOW_FAILED`, `CHECK_LOW_TIMEOUT` | nothing | `CheckLowRetriever` (check), only in `LOW_BALANCE` |
+| `CHECK_HIGH` | `CheckHighAuditEvent` | `timeline`, `status`, `error` | `CHECK_HIGH_PASSED`, `CHECK_HIGH_FAILED`, `CHECK_HIGH_TIMEOUT` | nothing | `CheckHighRetriever` (check), only in `HIGH_BALANCE` |
+| `SWEPT_AMOUNT` | `SweptAmountAuditEvent` | `timeline`, `status`, `sweptAmt`, `error` | `SWEPT_IN`, `SWEPT_OUT`; Swept In Zero / Swept Out Overflow: the branch's `*_FAILED` | `sweptAmt` | `SweptAmountRetriever`: calculates, calls nothing |
+
+The saga, one stage each: check one → balance → positions → check low *or* check high (a retriever runs only where
+it `appliesTo` the status) → the swept amount. A check retriever's `BusinessCheck` completes when it passes and signals an error
+when it does not; the error becomes the check's `*_FAILED` (or `*_TIMEOUT`).
+
+**The swept amount** ends the cash sweep. With *T* = *T*<sub>max</sub> (the threshold of the split) it is
+Cash-Sweep-Math with one threshold and no nominals: `SWEPT_IN`: min(*T* − *x*, *A*) (Swept In Full or Partial);
+`SWEPT_OUT`: *x* − *T*. *A* = 0 (Swept In Zero) or *x* − *T* > *L* (Swept Out Overflow) grounds the branch.
+
+**The money move** (out of scope): the two stages after the cash sweep, which move `sweptAmt`. `SWEPT_IN` forwards to `TradeSweptInStage` then `TransferSweptInStage`; `SWEPT_OUT` to `TransferSweptOutStage` then
+`TradeSweptOutStage` (`MoneyMoveStage.after(status)`).
+
+Example, a `POSITIONS` with one retry (an element of `$.auditEvents[*]` of the `plan_execution` payload; made-up
+times):
 
 ```json
 {
-  "__eventType__": "PROP_TWO", "status": "CHECK_HIGH_PASSED", "value": 10839.93, "error": null,
-  "processingBegin": "2026-12-02T16:10:06.000Z",
-  "processingEnd":   "2026-12-02T16:10:40.100Z",
-  "attempts": [
-    {"attemptBegin": "2026-12-02T16:10:06.000Z", "exchangeBegin": "2026-12-02T16:10:09.500Z", "attemptEnd": "2026-12-02T16:10:18.590Z"},
-    {"attemptBegin": "2026-12-02T16:10:38.590Z", "exchangeBegin": "2026-12-02T16:10:38.700Z", "attemptEnd": "2026-12-02T16:10:40.100Z"}
-  ]
+  "__eventType__": "POSITIONS",
+  "timeline": {
+    "processingBegin": "2026-12-02T16:10:06.000Z",
+    "processingEnd":   "2026-12-02T16:10:40.100Z",
+    "attempts": [
+      {"attemptBegin": "2026-12-02T16:10:06.000Z", "exchangeBegin": "2026-12-02T16:10:09.500Z", "attemptEnd": "2026-12-02T16:10:18.590Z"},
+      {"attemptBegin": "2026-12-02T16:10:38.590Z", "exchangeBegin": "2026-12-02T16:10:38.700Z", "attemptEnd": "2026-12-02T16:10:40.100Z"}
+    ]
+  },
+  "status": "HIGH_BALANCE", "marketValue": 25000.00, "moneyMoveMax": 100000.00, "error": null
 }
 ```
 
@@ -158,13 +209,17 @@ produce events):
 
 | Displayed | From |
 | --- | --- |
-| throttle wait of an attempt | `exchangeBegin − attemptBegin` (3.5 s in the first attempt above) |
-| exchange duration of an attempt | `attemptEnd − exchangeBegin` |
-| retry wait | `attempts[i+1].attemptBegin − attempts[i].attemptEnd` (20 s above) |
-| retries of an event | `attempts.length − 1` (1 above); of the execution: the sum over its events |
-| duration of an event | `processingEnd − processingBegin` |
+| `attempt.throttleDelay()` | `exchangeBegin − attemptBegin` (3.5 s in the first attempt above) |
+| `attempt.exchangeDuration()` | `attemptEnd − exchangeBegin` (9.09 s above) |
+| `timeline.retryDelay(i)`, `timeline.retryDelays()` | `attemptBegin − prev(attemptEnd)`: between two attempts, none after the last (20 s above) |
+| `timeline.retries()` | `attempts.size() − 1` (1 above); of the execution: the sum over its events |
+| `timeline.processingDuration()` | `processingEnd − processingBegin` |
 | start, end and duration of the execution | the first event's `processingBegin`, the last event's `processingEnd` |
+| `at()` | `timeline.processingEnd` |
+| `PositionsAuditEvent.sweptInMax()`, `sweptOutMax()` | `marketValue`; `moneyMoveMax − marketValue` |
 | `isFailed()`, `eventType()` | `status`, the `@JsonTypeName` |
+
+None of these is written to JSON (`@JsonIgnore`).
 
 `ExecutionView` (the dashboard's record) then computes these from `$.auditEvents[*]` and stops inventing them.
 
@@ -206,11 +261,11 @@ plans-table view** (planned: always the 2nd column).
 
 ## 7. Open questions
 
-1. Where *A* (sweptInMax, the investment account's balance) and *L* (sweptOutMax, its payment limit) come from
-   in our model: they are not in `PlanInstructions`. Which retriever reads them, and which event holds them?
-2. The swept amount: a property of `SWEEP` (what was moved), or calculated by Cash-Sweep-Math from *x*, the four
-   thresholds, *A* and *L*?
-3. The balance split in `AuditStatus` uses *T*<sub>max</sub> alone (`derivedPropOne` = balance − *T*<sub>max</sub>),
+1. ~~Where *A* and *L* come from~~: answered 5 Dec 2026: `PositionsRetriever` reads the investment account's market
+   value; *A* = the market value, *L* = `TOTAL_MONEY_MOVE_MAX` − the market value (`PositionsAuditEvent`).
+2. ~~The swept amount~~: answered 5 Dec 2026: calculated at the end of the cash sweep (`SweptAmountAuditEvent`),
+   then moved by the money-move stages.
+3. The balance split in `AuditStatus` uses *T*<sub>max</sub> alone (`BalanceAuditEvent`: balance − *T*<sub>max</sub>),
    while plans-math has the zones of *T*<sub>min</sub>, *T*<sub>max</sub>, *τ*<sub>min</sub> and *τ*<sub>max</sub>
    (In Range, the two In Nominal zones, Swept In Zero, Swept Out Overflow). Does the state machine follow
    plans-math later?

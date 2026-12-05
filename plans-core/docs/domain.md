@@ -24,19 +24,21 @@ Everything here is a demo ("krm-demo"): ideas tried in the open, with no tie to 
 | --- | --- | --- |
 | DDA | demand deposit account: the user's current account, whose balance the sweep keeps in range | `DdaAccInfo` |
 | investment account | where the excess goes, and where missing money comes back from | `InvAccInfo` |
-| balance *x* | the DDA's balance when an execution reads it | read by check one (`PROP_ONE`) |
+| balance *x* | the DDA's balance when an execution reads it | `BalanceRetriever` → `BalanceAuditEvent`, `PlanExecution.balance` |
 | *T*<sub>min</sub>, *T*<sub>max</sub> | the comfortable range of *x*; one **target** *T* when equal | `ThresholdsInfo.thresholdMin`, `thresholdMax` |
 | *τ*<sub>min</sub>, *τ*<sub>max</sub> | the smallest sweep In / Out worth making ("not worth the stamp" below it); 0: any | `ThresholdsInfo.nominalMin`, `nominalMax` |
-| *A* (available) | what the investment account has: more cannot come back | `sweptInMax` in plans-math; not in the model yet |
-| *L* (limit) | the largest single payment the investment account accepts | `sweptOutMax` in plans-math; not in the model yet |
+| *A* (available) | what the investment account has (its market value): more cannot come back | `sweptInMax`: `PositionsRetriever` → `PositionsAuditEvent` |
+| *L* (limit) | what the investment account can still take: `TOTAL_MONEY_MOVE_MAX` − its market value | `sweptOutMax`: `PositionsRetriever` → `PositionsAuditEvent` |
 | swept amount *y* | how much a sweep moves for a balance *x* | `Sweep.at(x)` in plans-math |
 | plan (plan instructions) | the user's standing order: accounts, kind of plan, thresholds, currency | `PlanInstructions` |
 | plan type | `RECURRING_INVESTMENT`, `ONE_TIME_INVESTMENT`, `REBALANCING` (placeholders: "replace with your real plan types") | `PlanType` |
 | plan status | `ACTIVE`, `PAUSED`, `CANCELLED` (terminal; the soft delete) | `PlanStatus` |
 | plan execution | one run of a plan: the saga state, with a frozen copy of the plan | `PlanExecution` |
-| retriever | one call the pipeline makes to an outside service (or to nothing, for the split); returns exactly one event type | `Retriever<E>` |
+| retriever | one call the pipeline makes to an outside REST API; returns exactly one event type | `Retriever<E>` |
+| data retriever | fetches a value the saga needs: the balance, the positions | `BalanceRetriever`, `PositionsRetriever` |
+| check retriever | fetches nothing: a business validation; when it fails, the saga grounds out | `CheckOneRetriever`, `CheckLowRetriever`, `CheckHighRetriever` |
 | audit event | the result of one exchange with a retriever, applied to the execution and kept in it | `AuditEvent` |
-| attempt | one try of a retriever with retries; an event holds all its attempts *(planned)* | `attempts[*]` |
+| timeline, attempt | when the pipeline began and ended an exchange with a retriever, and each try of it (throttle delay, exchange, retry delay); in the base of every event | `AuditEvent.Timeline`, `AuditEvent.Attempt` |
 | audit status | where the execution is in its state machine | `AuditStatus` |
 | grounded | failed for good: never claimed again; the plan needs a human (⏚ on the diagrams) | `AuditStatus.FAILED_STATUSES` |
 | saga, stage | the execution's steps; each stage runs retrievers and folds their events into the execution | `SweepSagaPipeline`, `SweepSagaStage` |
@@ -69,8 +71,8 @@ parameters: https://krm-demo.github.io/ai-plans-instr/plans-math/. The article: 
   `plan_instructions` (Postgres) with optimistic locking. `CANCELLED` is terminal: the soft delete.
 - Holds: the two accounts, the plan type, the currency, the four threshold parameters (all optional), and who saved
   it last (`restInfo`).
-- Does **not** hold *A* and *L*: they describe the investment account at the moment of a run, so an execution has to
-  read them *(assumed)*.
+- Does **not** hold *A* and *L*: they describe the investment account at the moment of a run, so the execution
+  fetches them (`PositionsRetriever`).
 
 ## 5. The time side: scheduling
 
@@ -98,17 +100,25 @@ ends in an `AuditEvent`, applied to the execution and kept in `auditEvents`:
 
 | Stage | Retriever / event | Asks | Leads to |
 | --- | --- | --- | --- |
-| 1. check one | `PROP_ONE` | the initial verification, which also reads the balance *x* | `CHECK_ONE_PASSED`, or grounded `CHECK_ONE_FAILED` / `CHECK_ONE_TIMEOUT` |
-| 2. the split | `BALANCE` (calls nothing) | is *x* below the threshold? | `LOW_BALANCE` (Swept-In branch) or `HIGH_BALANCE` (Swept-Out branch) |
-| 3. the branch check | `PROP_TWO` | check low / check high: can the sweep be made? *(assumed: reads A or L)* | `CHECK_LOW_PASSED` / `CHECK_HIGH_PASSED`, or the branch's grounded pair |
-| 4. the sweep | `SWEEP` | move the money | `SWEPT_IN` / `SWEPT_OUT`, or the branch's grounded pair |
+| 1. check one | `CheckOneRetriever` / `CHECK_ONE` (check) | the initial verification | `CHECK_ONE_PASSED`, or grounded `CHECK_ONE_FAILED` / `CHECK_ONE_TIMEOUT` |
+| 2. the balance | `BalanceRetriever` / `BALANCE` (data) | the DDA's balance *x*: is it below the threshold? | `LOW_BALANCE` (Swept-In branch) or `HIGH_BALANCE` (Swept-Out branch); a failed fetch grounds check one |
+| 3. the positions | `PositionsRetriever` / `POSITIONS` (data) | the investment account's market value: *A* and *L* | no transition; a failed fetch grounds the branch's check |
+| 4. the branch check | `CheckLowRetriever` / `CHECK_LOW` or `CheckHighRetriever` / `CHECK_HIGH` (check) | can the sweep be made? | `CHECK_LOW_PASSED` / `CHECK_HIGH_PASSED`, or the branch's grounded pair |
+| 5. the swept amount | `SweptAmountRetriever` / `SWEPT_AMOUNT` (calls nothing) | `sweptAmt`: min(*T* − *x*, *A*) In, *x* − *T* Out | `SWEPT_IN` / `SWEPT_OUT`; Swept In Zero / Swept Out Overflow: the branch's grounded pair |
+
+Then **the money move**, two stages that move `sweptAmt`, out of the scope of the cash sweep: `SWEPT_IN` forwards to `TradeSweptInStage` then `TransferSweptInStage`; `SWEPT_OUT` to `TransferSweptOutStage` then
+`TradeSweptOutStage` (`MoneyMoveStage.after(status)`).
 
 Rules:
 - **The first failure sticks.** A failed or timed-out step grounds the execution; later stages are skipped; it is
   never claimed again.
-- **Retries** belong to a retriever: one event holds all its **attempts**, each with `attemptBegin`,
-  `exchangeBegin`, `attemptEnd`, and the event its `processingBegin` / `processingEnd` *(planned; today a call has
-  a timeout and no retries)*. A throttle may make an attempt wait before its exchange.
+- **Timeline**: every event has one (`AuditEvent.Timeline`): `processingBegin`, `processingEnd` and its
+  **attempts** (`attemptBegin`, `exchangeBegin`, `attemptEnd`). Each call to a REST API goes through a rate
+  limiter (the throttle delay, `exchangeBegin − attemptBegin`) and is retried after a back-off (the retry delay,
+  `attemptBegin − prev(attemptEnd)`); the exchange itself is `attemptEnd − exchangeBegin`. Only the instants are
+  stored. *(Planned: a reactive pipeline per retriever with the HTTP timeout, the maximum number of attempts and the
+  throttle, without resilience4j; today a call has a timeout and one attempt.)* An attempt produces no event: only
+  the completed `AuditEvent` goes to the Reactor sink, which the dashboard's `SseEmitter` pushes to the browser.
 - **Checkpoints** after each stage: the version is checked (optimistic locking) and the lease extended.
 - **Unknown events**: an event of a type this worker does not know is kept as it is, and the worker leaves the
   execution to a newer one.
@@ -124,9 +134,9 @@ Rules:
 | Swept In Partial, Swept In Full | `SWEPT_IN` (one status for both) |
 | In Nominal Min, In Range, In Nominal Max (nothing to do) | none: the split sends every balance to In or Out |
 | Swept Out | `SWEPT_OUT` |
-| Swept In Zero, Swept Out Overflow (terminal) | perhaps `CHECK_LOW_FAILED` / `CHECK_HIGH_FAILED` *(assumed)* |
+| Swept In Zero, Swept Out Overflow (terminal) | `CHECK_LOW_FAILED` / `CHECK_HIGH_FAILED`, from the swept amount *(assumed: no statuses of their own)* |
 
-The split uses *T*<sub>max</sub> alone (balance − *T*<sub>max</sub> in `derivedPropOne`); plans-math uses all four
+The split uses *T*<sub>max</sub> alone (`BalanceAuditEvent`: balance − *T*<sub>max</sub>); plans-math uses all four
 thresholds.
 
 ## 8. Questions for the owner
@@ -135,11 +145,12 @@ thresholds.
    execution? A new success status (say `IN_RANGE`), or does the split already exclude it?
 2. **The split**: should it follow plans-math (In below *T*<sub>min</sub> − *τ*<sub>min</sub>, Out from
    *T*<sub>max</sub> + *τ*<sub>max</sub>) instead of *T*<sub>max</sub> alone?
-3. **A and L**: which step reads them (the branch check?), and which event keeps them?
+3. ~~**A and L**~~: answered 5 Dec 2026: `PositionsRetriever` (*A* = market value, *L* = `TOTAL_MONEY_MOVE_MAX` −
+   market value). Still open: is `TOTAL_MONEY_MOVE_MAX` one constant for all plans, or per plan / per account?
 4. **Swept In Zero / Swept Out Overflow**: grounded failures of the branch check, or statuses of their own? And who
    pauses or cancels the plan after one ("yellow card")?
 5. **Partial vs full**: does the model need to tell Swept In Partial from Swept In Full?
-6. **The swept amount**: kept on the `SWEEP` event (what really moved), or calculated?
+6. ~~**The swept amount**~~: answered 5 Dec 2026: calculated at the end of the cash sweep; the money move moves it.
 7. **The next run** (`NextRunPolicy`): per plan type? From `scheduledAt` or from the end of the run? After a
    grounded failure too?
 8. **The first run** of a new plan: who schedules it?
@@ -149,6 +160,8 @@ thresholds.
 11. **Plan types**: what really differs between recurring investment, one-time investment and rebalancing for the
     sweep (are they all cash sweeps)?
 12. **Currency**: one per plan for both accounts; no conversion?
+13. ~~**The sweep step**~~: answered 5 Dec 2026: the money move is two stages after the cash sweep (trade and
+    transfer, in the branch's order), out of scope; the cash sweep ends with `sweptAmt` and `SWEPT_IN` / `SWEPT_OUT`.
 
 ## Sources
 

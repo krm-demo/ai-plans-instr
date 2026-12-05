@@ -4,9 +4,10 @@ import org.krmdemo.plansinstr.core.model.PlanExecution;
 import org.krmdemo.plansinstr.core.model.enums.AuditStatus;
 import org.krmdemo.plansinstr.core.model.events.UnknownAuditEvent;
 import org.krmdemo.plansinstr.core.persistence.UuidV7Generator;
-import org.krmdemo.plansinstr.exec.model.events.PropOneEvent;
-import org.krmdemo.plansinstr.exec.model.events.PropTwoEvent;
-import org.krmdemo.plansinstr.exec.model.events.SweepEvent;
+import org.krmdemo.plansinstr.core.model.events.BalanceAuditEvent;
+import org.krmdemo.plansinstr.core.model.events.CheckOneAuditEvent;
+import org.krmdemo.plansinstr.core.model.events.AuditEvent;
+import org.krmdemo.plansinstr.core.model.events.SweptAmountAuditEvent;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -51,9 +52,7 @@ class JdbcPlanExecutionStoreTest {
     private static EmbeddedPostgres postgres;
     private static DataSource dataSource;
 
-    private final JsonMapper json = JsonMapper.builder()
-            .registerSubtypes(PropOneEvent.class, PropTwoEvent.class, SweepEvent.class)
-            .build();
+    private final JsonMapper json = JsonMapper.builder().build();
     private final UuidV7Generator ids = new UuidV7Generator();
     private TestData.MutableClock clock;
     private JdbcClient jdbc;
@@ -125,11 +124,11 @@ class JdbcPlanExecutionStoreTest {
         clock.advance(Duration.ofMinutes(6));
         PlanExecution theirs = store.claimDue(1, Duration.ofMinutes(5)).getFirst();
 
-        PlanExecution progressed = PropOneEvent.passed(T0, "730.25").applyTo(mine);
+        PlanExecution progressed = CheckOneAuditEvent.passed(T0).applyTo(mine);
         assertThrows(PlanExecutionStore.LeaseLostException.class,
                 () -> store.checkpoint(progressed, Duration.ofMinutes(5)));
 
-        PlanExecution stored = store.checkpoint(PropOneEvent.passed(T0, "730.25").applyTo(theirs), Duration.ofMinutes(5));
+        PlanExecution stored = store.checkpoint(CheckOneAuditEvent.passed(T0).applyTo(theirs), Duration.ofMinutes(5));
         assertEquals(theirs.version() + 1, stored.version());
     }
 
@@ -138,20 +137,22 @@ class JdbcPlanExecutionStoreTest {
     void checkpointRoundTrip() {
         scheduled(Duration.ZERO);
         PlanExecution claimed = store.claimDue(1, Duration.ofMinutes(5)).getFirst();
-        PlanExecution progressed = claimed.applyAll(List.of(
-                PropOneEvent.passed(T0, "730.25"),
+        PlanExecution checked = CheckOneAuditEvent.passed(T0).applyTo(claimed);
+        PlanExecution progressed = checked.applyAll(List.of(
+                BalanceAuditEvent.fetched(T0, checked, new BigDecimal("730.25")),
                 new UnknownAuditEvent(Map.of("__eventType__", "FROM_NEWER_BUILD", "x", 1))));
 
         store.checkpoint(progressed, Duration.ZERO);   // lease 0: claimable again right away
         PlanExecution reread = store.claimDue(1, Duration.ofMinutes(5)).getFirst();
 
         assertEquals(progressed.withVersion(reread.version()), reread);
-        assertInstanceOf(PropOneEvent.class, reread.auditEvents().get(0));
-        assertInstanceOf(UnknownAuditEvent.class, reread.auditEvents().get(1));
-        Map<String, Object> columns = jdbc.sql("SELECT audit_status, derived_prop_one, version, last_updated_reason"
+        assertInstanceOf(BalanceAuditEvent.class, reread.auditEvents().get(1));
+        assertInstanceOf(UnknownAuditEvent.class, reread.auditEvents().get(2));
+        Map<String, Object> columns = jdbc.sql("SELECT audit_status, balance, swept_in_max, version, last_updated_reason"
                 + " FROM plan_execution").query().singleRow();
-        assertEquals("CHECK_ONE_PASSED", columns.get("audit_status"));
-        assertEquals(new BigDecimal("230.25"), columns.get("derived_prop_one"));
+        assertEquals("HIGH_BALANCE", columns.get("audit_status"));
+        assertEquals(new BigDecimal("730.25"), columns.get("balance"));
+        assertEquals(null, columns.get("swept_in_max"));
         // the envelope: insert 1, claim 2, checkpoint 3, claim 4
         assertEquals(4, columns.get("version"));
         assertEquals(4L, reread.version());
@@ -163,7 +164,8 @@ class JdbcPlanExecutionStoreTest {
     void completeAndNext() {
         scheduled(Duration.ZERO);
         PlanExecution claimed = store.claimDue(1, Duration.ofMinutes(5)).getFirst();
-        PlanExecution done = SweepEvent.swept(T0, AuditStatus.CHECK_HIGH_PASSED).applyTo(claimed);
+        PlanExecution done = new SweptAmountAuditEvent(AuditEvent.Timeline.at(T0), AuditStatus.SWEPT_OUT,
+                new BigDecimal("230.25"), null).applyTo(claimed);
         PlanExecution next = PlanExecution.schedule(ids.next(clock.millis()), TestData.planInstr("600.00"), T0);
 
         store.complete(done, Optional.of(next));

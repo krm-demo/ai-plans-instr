@@ -1,4 +1,4 @@
-package org.krmdemo.plansinstr.exec.model.events;
+package org.krmdemo.plansinstr.core.model.events;
 
 import java.util.concurrent.TimeoutException;
 

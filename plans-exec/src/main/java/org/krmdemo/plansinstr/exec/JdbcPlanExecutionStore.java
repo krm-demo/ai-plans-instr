@@ -61,8 +61,8 @@ public final class JdbcPlanExecutionStore implements PlanExecutionStore {
     private final Clock clock;
 
     /**
-     * @param json mapper that knows the event types in use ({@code registerSubtypes}); events of
-     *             other types are kept as {@code UnknownAuditEvent}
+     * @param json mapper for the payload; the event types are listed on the sealed {@code AuditEvent}
+     *             itself, and events of other types are kept as {@code UnknownAuditEvent}
      */
     public JdbcPlanExecutionStore(DataSource dataSource, JsonMapper json, Clock clock) {
         this.jdbc = JdbcClient.create(dataSource);
@@ -126,8 +126,10 @@ public final class JdbcPlanExecutionStore implements PlanExecutionStore {
         columns.put("visible_at", visibleAt);
         columns.put("finished", finished);
         columns.put("audit_status", execution.auditStatus().name());
-        columns.put("derived_prop_one", execution.derivedPropOne());
-        columns.put("derived_prop_two", execution.derivedPropTwo());
+        columns.put("balance", execution.balance());
+        columns.put("swept_in_max", execution.sweptInMax());
+        columns.put("swept_out_max", execution.sweptOutMax());
+        columns.put("swept_amt", execution.sweptAmt());
         return columns;
     }
 

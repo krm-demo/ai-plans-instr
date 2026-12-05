@@ -9,7 +9,6 @@ import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.ser.std.StdSerializer;
 
-import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -65,10 +64,16 @@ public record UnknownAuditEvent(Map<String, Object> raw) implements AuditEvent {
         return String.valueOf(raw.get(TYPE_PROPERTY));
     }
 
-    /** Not interpreted; {@code null}. */
+    /** Not interpreted; {@code null} (it stays in {@link #raw()} as it was). */
     @Override
-    public Instant at() {
+    public Timeline timeline() {
         return null;
+    }
+
+    /** Unchanged: an unknown event is written back as it was read. */
+    @Override
+    public UnknownAuditEvent withTimeline(Timeline timeline) {
+        return this;
     }
 
     /** Unknown to this build; {@code null}, so the status is left unchanged. */

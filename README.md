@@ -49,7 +49,7 @@ plans-core/                     the library (goes to Maven Central), org.krmdemo
     PlanJdbcClient              plans: load, save, lookup, search
 plans-exec/                     plan execution, org.krmdemo.plansinstr.exec:
                                 Postgres poller, reactive saga stages, retrievers
-  model/events/                 PropOneEvent, PropTwoEvent
+  *Retriever                    CheckOne, Balance, Positions, CheckLow, CheckHigh, Sweep
 plans-lambda/                   the deployable Lambda (shaded jar), org.krmdemo.plansinstr.lambda
   function/PlanFunctions        Lambda functions: loadPlan, savePlan, lookupPlan, searchPlans
   RuntimeInfoConfig             host name, start time, build number
