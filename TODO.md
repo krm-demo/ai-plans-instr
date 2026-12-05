@@ -44,32 +44,23 @@ open; `scripts/dashboard-wake-up.sh` (or the workflow `dashboard-wake-up`, or th
 Next:
 - Debug the layout live (the point of the hollow mock).
 - **The layout of the plans-table views** (Main, Amount-Scale, Time-Line; the State-chart is a diagram), agreed on
-  4 Dec 2026, not built yet (where each value comes from: [docs/model-spec.md](docs/model-spec.md)):
-  - **No titles anywhere** on the dashboard, not even on hover: `ExecutionView.PlanRef.title` (plan type, user,
-    DDA and INV account numbers) is for benchmarks and logs, not for the page. Drop it from rows and lanes.
-  - **1st column: the plan id**, short like a git hash (`09c45592`), monospace; the full UUID is copied on click.
-    Source: `$.planInstr.planId` of the `plan_execution` payload (`PlanRef.planId`).
-  - **2nd column: the audit status** (`col:audit_status` = `$.auditStatus`).
-  - **The middle is the only part that differs**:
-    - Main, numbers in the order of Cash-Sweep-Math: the threshold band `T_min … T`
-      (`$.planInstr.thresholdInfo.thresholdMin` … `thresholdMax`), the balance x (`derived_prop_one` + T), one
-      limit column for A or L (`derived_prop_two`: only one is set, A on the low branch in orange, L on the high
-      branch in green, as on the State-chart), the total swept (min(x − T, limit); not stored yet).
-    - Amount-Scale: the same as bars and marks on one scale; add the swept amount as a filled segment from T
-      toward x, cut at the limit.
-    - Time-Line: no amounts, only the time bars (due, execution, throttle and retry waits).
-  - **Last: the timing**: scheduled (`col:scheduled_at`), retries, throttle wait, retry wait, duration (and
-    perhaps an "exchange duration"). Except scheduled, these are **properties of the `AuditEvent` hierarchy**:
-    the elements of `$.auditEvents[*]` in the `plan_execution` payload, told apart by `__eventType__`. So the
-    dashboard reads them from the events, and `ExecutionView` stops having timing fields of its own.
-    Today the events of `plans-exec` (`BALANCE`, `PROP_ONE`, `PROP_TWO`, `SWEEP`) carry only `at`, `status`,
-    `value` and `error`, and the mock invents the timing. To do: add the durations to the events (which event
-    type carries which one), then build `ExecutionView` from them.
-  - **To decide**: the Time-Line has one lane per plan (all its executions over time), the other two one row per
-    execution; in a lane, the status and the timing would be those of the latest execution.
+  4 Dec 2026, not built yet. The spec, with the source of every value: [docs/model-spec.md](docs/model-spec.md) §6.
+  - **All executions, no paging**: every plan execution is a row of every plans-table view. Drop the
+    `keep-executed` cap (60) of `ExecutionBoard`, and the Time-Line's one lane per plan.
+  - **No titles** anywhere (`PlanRef.title` goes).
+  - **Columns**: the short plan id (`$.planInstr.planId`), the **audit status** (always, in every view), the middle,
+    the timing.
+  - **The middle** is the only difference: Main, the amounts as numbers and the thresholds as plans-math writes them
+    (−τ_min [T_min ; T_max] +τ_max); Amount-Scale, the same as bars; Time-Line, only the time bars.
+  - **The timing**: scheduled, retries, throttle wait, retry wait, exchange duration, duration, calculated from
+    `$.auditEvents[*]`.
+- **Timing in the `AuditEvent`s** (model-spec §4): every event gets `processingBegin`, `processingEnd` and
+  `attempts[*]` (`attemptBegin`, `exchangeBegin`, `attemptEnd`): one attempt per try of a retriever with retries.
+  Then `SweepSagaStage` records them, and `ExecutionView` calculates the dashboard's timing from them instead of
+  the mock inventing it. Open: where A and L come from, the swept amount, and whether the balance split follows
+  plans-math's zones (model-spec §7).
 - Feed it from the test bank's December calendar instead of random amounts.
-- Real executions: the `AuditEvent`s in `PlanExecution.auditEvents` need the timing the mock invents (see the
-  timing above);
+- Real executions: the timing of the `AuditEvent`s (above);
   `plans-exec` publishes `ExecutionView`s; with several replicas, fan out by Postgres `LISTEN/NOTIFY` (no sticky
   sessions needed: every connection starts with a snapshot).
 - Many rows: an SVG variant of Main / Amount-Scale (focus + context).
