@@ -1,0 +1,36 @@
+{
+  "id": "plans-dashboard",
+  "kind": "article",
+  "category": "projects",
+  "languages": [
+    "en",
+    "ru"
+  ],
+  "title": {
+    "en": {
+      "full": "A dashboard that the server keeps live",
+      "medium": "A live SSE dashboard",
+      "short": "Live dashboard"
+    },
+    "ru": {
+      "full": "Дашборд, который держит живым сервер",
+      "medium": "Живой SSE-дашборд",
+      "short": "Живой дашборд"
+    }
+  },
+  "summary": {
+    "en": "PlanExecutions in four views, kept current by Server-Sent Events: Java renders, CSS places, the script only binds. Live at plans-dashboard.krm-demo.org, redeployed on every push.",
+    "ru": "PlanExecutions в четырёх видах, обновляются через Server-Sent Events: Java рисует, CSS расставляет, скрипт только связывает. Живьём на plans-dashboard.krm-demo.org, выкатывается на каждый push."
+  },
+  "icon": {
+    "large": "icons/plans-dashboard.svg",
+    "small": "icons/plans-dashboard.svg"
+  },
+  "createdAt": "2026-12-04T11:00:00-05:00",
+  "updatedAt": "2026-12-04T11:00:00-05:00",
+  "stats": {
+    "lastSeenAt": null,
+    "visitors": null,
+    "uniqueVisitors": null
+  }
+}

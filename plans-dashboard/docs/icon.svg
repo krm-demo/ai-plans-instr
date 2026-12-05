@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 68" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <!-- A live dashboard: tabs on top, lanes of bars sliding left past the "now" line, an SSE wave coming in. -->
+    <path d="M6 14H26M32 14H52M58 14H78" stroke="currentColor" stroke-width="2" opacity="0.45"/>
+    <path d="M6 14H26" stroke="currentColor" stroke-width="4"/>
+    <path d="M10 30H34M44 30H62M18 44H48M58 44H70M8 58H22M32 58H56" stroke="currentColor" stroke-width="5" opacity="0.7"/>
+    <path d="M74 24V64" stroke="#3B82F6" stroke-width="2"/>
+    <path d="M74 44H86" stroke="#3B82F6" stroke-width="5" opacity="0.6"/>
+    <path d="M90 30c4-6 8-6 12 0s8 6 12 0M90 44c4-6 8-6 12 0s8 6 12 0" stroke="#8B5CF6" stroke-width="2.5"/>
+</svg>
