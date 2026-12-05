@@ -27,6 +27,16 @@ class RowRendererTest {
     }
 
     @Test
+    void theTimeSlotOfARow() {
+        // T0 + 47:12 = 14:47:12 UTC: slot #7 [14:00, 16:00), shown as the 2nd column
+        RowModel row = renderer.render(scheduled(1, T0.plusSeconds(47 * 60 + 12)));
+        assertEquals("2026-DEC-01 (Tue) #7", row.text().get("slot"));
+        assertEquals("+47:12", row.text().get("slotOffset"));
+        assertEquals("slot #7: 14:00–16:00 UTC · due 14:47:12 UTC (+47:12)", row.text().get("slotTip"));
+        assertEquals("+119:59", RowRenderer.slotOffset(T0.plusSeconds(2 * 3600 - 1)));
+    }
+
+    @Test
     void aScheduledRowHasNoStartAndNoAmounts() {
         RowModel row = renderer.render(scheduled(1, T0.plusSeconds(600)));
         assertEquals("TO_BE_EXECUTED", row.phase());

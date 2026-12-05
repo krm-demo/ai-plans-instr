@@ -68,7 +68,7 @@
         <table class="main">
             <thead>
             <tr>
-                <th>Plan instructions</th><th>Audit status</th><th class="num">Total swept</th>
+                <th>Plan instructions</th><th>Time slot</th><th>Audit status</th><th class="num">Total swept</th>
                 <th class="num">Retries</th><th class="num">Took</th><th class="num">Scheduled</th>
             </tr>
             </thead>
@@ -76,6 +76,7 @@
             <template data-row>
                 <tr>
                     <td class="plan" data-text="plan"></td>
+                    <td class="slot" data-title="slotTip"><span data-text="slot"></span> <small data-text="slotOffset"></small></td>
                     <td class="status"><span class="chip" data-text="status"></span></td>
                     <td class="num swept" data-text="totalSwept"></td>
                     <td class="num retries" data-text="retries"></td>
@@ -92,6 +93,7 @@
         <h2>Amount-Scale</h2>
         <div class="sc-row sc-head">
             <span>Plan instructions</span>
+            <span>Time slot</span>
             <span class="sc-ticks">
                 <!--/* one placeholder per possible tick; the summary leaves the unused ones empty */-->
                 <b th:each="i : ${#numbers.sequence(0, scaleTicks)}" th:attr="data-text='tick' + ${i}"
@@ -103,6 +105,7 @@
             <template data-row>
                 <div class="sc-row">
                     <span class="label"><b data-text="planName"></b><small data-text="planRoute"></small></span>
+                    <span class="label slot" data-title="slotTip"><b data-text="slot"></b><small data-text="slotOffset"></small></span>
                     <span class="sc-track" data-title="scaleTip">
                         <i class="sc-zero"></i><i class="sc-band"></i>
                         <i class="sc-mark a"></i><i class="sc-mark l"></i><i class="sc-mark x"></i>

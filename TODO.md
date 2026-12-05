@@ -80,10 +80,10 @@ Next:
   2. **The rename**: done. The page is `sse-live-page` (as its template, CSS and JS): `GET /sse-live-page`, the
      stream `GET /sse-live-page/events`, the session `POST /sse-live-page`; `/` redirects there;
      `SseLivePageController`. Several dashboards can then live under one sub-domain.
-  3. **The time slot as the 2nd column** of every plans-table view: `2026-DEC-05 (Sat) #5` (calculated from
-     `scheduledAt`, UTC), which run of the plan the
-     row is (the plan id is the 1st, the audit status the 3rd); the offset in the slot (`47:12`) in small print or a
-     tooltip. Time-Line: maybe an even/odd background of the slots (to try in the snapshots).
+  3. **The time slot as the 2nd column**: done in Main and the Amount-Scale: `2026-DEC-01 (Tue) #7` (calculated
+     from `scheduledAt`, UTC) tells which run of the plan the row is, with the offset in the slot (`+47:12`) in small
+     print and the slot's hours in the tooltip. The plan id becomes the 1st column with "no titles"; the Time-Line
+     gets the slot when its lanes become one row per execution, and maybe an even/odd background of the slots.
 - **The time range in the header** (the owner's idea, 5 Dec 2026; to be tried in the snapshots first):
   - by default the whole page shows all executions of the **last week until now, live**;
   - a **range splitter** (a bar with two movable boundaries, the bar itself movable), with a calendar control on

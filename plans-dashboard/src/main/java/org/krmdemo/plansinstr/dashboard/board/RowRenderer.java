@@ -1,5 +1,6 @@
 package org.krmdemo.plansinstr.dashboard.board;
 
+import org.krmdemo.plansinstr.core.model.TimeSlot;
 import org.krmdemo.plansinstr.dashboard.model.ExecutionPhase;
 import org.krmdemo.plansinstr.dashboard.model.ExecutionView;
 import org.krmdemo.plansinstr.dashboard.model.ExecutionView.Delay;
@@ -80,6 +81,23 @@ public final class RowRenderer {
         return "%dh %02dm".formatted(s / 3600, (s % 3600) / 60);
     }
 
+    /**
+     * How far into its {@link TimeSlot} an execution is due: {@code +47:12} (minutes and seconds; a slot is two hours,
+     * so up to {@code +119:59}).
+     */
+    public static String slotOffset(Instant scheduledAt) {
+        long s = TimeSlot.offsetOf(scheduledAt).toSeconds();
+        return "+%02d:%02d".formatted(s / 60, s % 60);
+    }
+
+    /** The tooltip of the time slot: {@code slot #7: 14:00–16:00 UTC · due 14:47:12 UTC (+47:12)}. */
+    static String slotTip(Instant scheduledAt) {
+        TimeSlot slot = TimeSlot.of(scheduledAt);
+        java.time.LocalTime begin = java.time.LocalTime.MIDNIGHT.plus(TimeSlot.LENGTH.multipliedBy(slot.index()));
+        return "slot %s: %s–%s UTC · due %s UTC (%s)".formatted(slot, begin, begin.plus(TimeSlot.LENGTH),
+                HMS.withZone(java.time.ZoneOffset.UTC).format(scheduledAt), slotOffset(scheduledAt));
+    }
+
     public RowModel render(ExecutionView v) {
         Currency cur = v.plan().currency();
         ExecutionView.Amounts a = v.amounts();
@@ -89,6 +107,9 @@ public final class RowRenderer {
         text.put("plan", v.plan().title());
         text.put("planName", v.plan().name());
         text.put("planRoute", v.plan().accounts());
+        text.put("slot", TimeSlot.label(v.scheduledAt()));
+        text.put("slotOffset", slotOffset(v.scheduledAt()));
+        text.put("slotTip", slotTip(v.scheduledAt()));
         text.put("status", v.auditStatus().name());
         text.put("phase", phase.label());
         text.put("scheduled", timeText(v.scheduledAt()));
