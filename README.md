@@ -75,6 +75,8 @@ scripts/                        dashboard-wake-up.sh, dashboard-go-sleep.sh (thr
 DEPLOY.md                       step by step guide
 LICENSE                         Apache License 2.0
 TODO.md                         what is open: decisions and next steps
+docs/model-spec.md             the model: PlanInstructions, PlanExecution, AuditEvent, AuditStatus; who writes what,
+                                where the dashboard shows it
 docs/test-pages.md             test pages (GitHub Pages) and badges for any repo with JUnit or Jest
 docs/jbang-cli.md               the JBang command line (parked)
 docs/archive.md                 work kept on archive/* branches, not merged, and why
