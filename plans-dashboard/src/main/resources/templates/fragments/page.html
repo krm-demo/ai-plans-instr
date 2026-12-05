@@ -30,6 +30,7 @@
             <span class="info-item">built <span data-text="builtAgo" th:text="${pi.builtAgoNow()}">5 min ago</span></span>
             <span class="info-item">up <span data-text="uptime" th:text="${pi.uptimeNow()}">3m 12s</span></span>
             <span class="info-item info-where" th:text="${r.platform() + ' ' + r.nodeId()}">EC2 i-02fe4d38e0d2c6348</span>
+            <span class="info-item" data-sse hidden>SSE <span data-text="sseEvents">0</span> events</span>
             <span class="info-fresh" data-fresh="unknown">● <span data-fresh-text>checking</span></span>
             <span class="info-more" aria-hidden="true">details</span>
         </summary>
@@ -85,6 +86,20 @@
                     <dd th:text="${r.os() + ' · ' + r.cpus() + ' CPU · heap ' + r.maxHeapMb() + ' MB'}">Linux · aarch64 · 2 CPU</dd>
                     <dt>As JSON</dt>
                     <dd><a th:href="@{/info}">/info</a></dd>
+                </dl>
+            </section>
+            <!--/* shown by the page's script once its SSE session has a number (pages without SSE keep it hidden) */-->
+            <section data-sse hidden>
+                <h3>SSE session</h3>
+                <dl>
+                    <dt>Session</dt>
+                    <dd><span class="mono" data-text="sseId">—</span> <span class="dim">(this page's connection)</span></dd>
+                    <dt>Connected</dt>
+                    <dd>since <span data-text="sseSince">—</span></dd>
+                    <dt>Events</dt>
+                    <dd><span data-text="sseEvents">0</span> sent, the last at <span data-text="sseLast">—</span></dd>
+                    <dt>As JSON</dt>
+                    <dd><code class="mono info-curl" data-session-curl>curl -X POST …</code></dd>
                 </dl>
             </section>
         </div>

@@ -112,7 +112,18 @@ for (const a of document.querySelectorAll('a[data-keep-hash]')) {
   a.addEventListener('click', () => { a.href = a.href.split('#')[0] + location.hash; });
 }
 
+// The SSE session of this page: its id comes with the snapshot; the footer shows its numbers (sent with every clock
+// event) and how to ask the sse-app for its status: POST / with session=<id>.
+function session(id) {
+  if (!id || !footer) return;
+  footer.dataset.session = id;
+  for (const el of footer.querySelectorAll('[data-sse]')) el.hidden = false;
+  const curl = footer.querySelector('[data-session-curl]');
+  if (curl) curl.textContent = `curl -s -X POST '${location.origin}/?session=${id}' | jq`;
+}
+
 function snapshot(s) {
+  session(s.session);
   const keep = new Set(s.rows.map(e => e.row.key));
   for (const el of document.querySelectorAll('[data-key]')) {
     if (!keep.has(el.dataset.key)) evict(el.dataset.key);

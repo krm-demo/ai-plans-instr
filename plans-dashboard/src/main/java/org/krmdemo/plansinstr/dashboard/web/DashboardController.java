@@ -16,6 +16,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import reactor.core.publisher.Flux;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -29,7 +34,9 @@ import java.util.List;
  *   <li>{@code GET /}: the live page, rendered by Thymeleaf with all four views and empty placeholders; the URL
  *       fragment ({@code #scale}) picks the view, in the browser alone;</li>
  *   <li>{@code GET /events}: Server-Sent Events, a {@code snapshot} first, then the changes;</li>
- *   <li>{@code GET /info}: the build-info and runtime-info of the app, as JSON.</li>
+ *   <li>{@code GET /info}: the build-info and runtime-info of the app, as JSON;</li>
+ *   <li>{@code POST /} with {@code session=<id>}: the status of one SSE session, with the same build-info and
+ *       runtime-info, as JSON.</li>
  * </ul>
  */
 @Controller
@@ -46,10 +53,14 @@ public class DashboardController {
 
     private final PageInfo pageInfo;
 
-    public DashboardController(ExecutionBoard board, DashboardProperties props, PageInfo pageInfo) {
+    private final SseSessions sessions;
+
+    public DashboardController(ExecutionBoard board, DashboardProperties props, PageInfo pageInfo,
+                               SseSessions sessions) {
         this.board = board;
         this.props = props;
         this.pageInfo = pageInfo;
+        this.sessions = sessions;
     }
 
     @GetMapping("/")
@@ -88,6 +99,7 @@ public class DashboardController {
         info.put("runtime", pageInfo.getRuntime());
         info.put("uptime", PageInfo.duration(pageInfo.getRuntime().uptime(Instant.now())));
         info.put("sseClients", board.subscribers());
+        info.put("sseSessionsOpen", sessions.openCount());
         info.put("links", links);
         return info;
     }
@@ -95,10 +107,62 @@ public class DashboardController {
     @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @ResponseBody
     public Flux<ServerSentEvent<Object>> events() {
-        Flux<ServerSentEvent<Object>> events = board.events().map(DashboardController::toSse);
-        Flux<ServerSentEvent<Object>> heartbeat = Flux.interval(HEARTBEAT)
-                .map(n -> ServerSentEvent.builder().comment("heartbeat").build());
-        return Flux.merge(events, heartbeat);
+        return Flux.defer(() -> {
+            SseSessions.Session session = sessions.open();
+            Flux<ServerSentEvent<Object>> events = board.events()
+                    .map(event -> forSession(event, session))
+                    .map(DashboardController::toSse)
+                    .doOnNext(sse -> session.sent(sse.event()));
+            Flux<ServerSentEvent<Object>> heartbeat = Flux.interval(HEARTBEAT)
+                    .map(n -> ServerSentEvent.builder().comment("heartbeat").build());
+            return Flux.merge(events, heartbeat).doFinally(signal -> session.close(signal.toString()));
+        });
+    }
+
+    /**
+     * The status of one SSE session (one connection to {@code GET /events}), with the build-info and the
+     * runtime-info. {@code session} is required: the id the page shows in its footer, or the {@code session} of
+     * the first event of {@code GET /events}. As a query parameter or a form field:
+     * {@code curl -X POST 'https://plans-dashboard.krm-demo.org/?session=<id>'}.
+     * Later, the same request is where a page will change its own session.
+     */
+    @PostMapping(path = "/", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    public Mono<ResponseEntity<Map<String, Object>>> sessionStatus(
+            @RequestParam(name = "session", required = false) String query, ServerWebExchange exchange) {
+        Mono<String> id = query != null && !query.isBlank() ? Mono.just(query)
+                : exchange.getFormData().mapNotNull(form -> form.getFirst("session")).filter(s -> !s.isBlank());
+        return id.map(sid -> sessions.get(sid)
+                        .map(session -> {
+                            Map<String, Object> body = new LinkedHashMap<>();
+                            body.put("session", session.status());
+                            body.putAll(info());
+                            return ResponseEntity.ok(body);
+                        })
+                        .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.<String, Object>of(
+                                "error", "no SSE session " + sid + " (closed sessions are kept for "
+                                        + SseSessions.RETAIN.toMinutes() + " minutes)",
+                                "openSessions", sessions.openCount()))))
+                .defaultIfEmpty(ResponseEntity.badRequest().body(Map.<String, Object>of(
+                        "error", "the parameter 'session' is required: the id the page shows in its footer, "
+                                + "or the 'session' of the first event of GET /events",
+                        "openSessions", sessions.openCount())));
+    }
+
+    /** The first event names the session; every clock event carries the session's own numbers for the footer. */
+    private DashboardEvent forSession(DashboardEvent event, SseSessions.Session session) {
+        if (event instanceof DashboardEvent.Snapshot snapshot) {
+            return snapshot.forSession(session.id());
+        }
+        if (event instanceof DashboardEvent.Clock clock) {
+            Map<String, String> text = new LinkedHashMap<>(clock.text());
+            text.put("sseId", session.shortId());
+            text.put("sseSince", pageInfo.time(session.connectedAt()));
+            text.put("sseEvents", String.format(java.util.Locale.US, "%,d", session.events() + 1));
+            text.put("sseLast", pageInfo.time(java.time.Instant.now()));
+            return new DashboardEvent.Clock(clock.now(), text, clock.vars());
+        }
+        return event;
     }
 
     static ServerSentEvent<Object> toSse(DashboardEvent event) {

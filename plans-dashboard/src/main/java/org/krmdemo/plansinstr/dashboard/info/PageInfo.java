@@ -19,6 +19,7 @@ import java.util.Map;
 public final class PageInfo {
 
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm z", Locale.US);
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US);
     private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.US);
 
     private final BuildInfo build;
@@ -47,6 +48,11 @@ public final class PageInfo {
     /** "Fri 4 Dec, 11:40"; empty for {@code null}. */
     public String whenShort(Instant at) {
         return at == null ? "" : SHORT.format(at.atZone(zone));
+    }
+
+    /** "18:47:03"; empty for {@code null}. */
+    public String time(Instant at) {
+        return at == null ? "" : TIME.format(at.atZone(zone));
     }
 
     /** "branch main" or "tag v1.2.0". */

@@ -4,6 +4,7 @@ import org.krmdemo.plansinstr.dashboard.board.ExecutionBoard;
 import org.krmdemo.plansinstr.dashboard.info.BuildInfo;
 import org.krmdemo.plansinstr.dashboard.info.PageInfo;
 import org.krmdemo.plansinstr.dashboard.info.RuntimeInfo;
+import org.krmdemo.plansinstr.dashboard.web.SseSessions;
 import org.krmdemo.plansinstr.dashboard.web.TimeRange;
 import org.krmdemo.plansinstr.dashboard.board.RowRenderer;
 import org.krmdemo.plansinstr.dashboard.mock.HollowMockRunner;
@@ -54,6 +55,12 @@ public class PlansDashboardApplication {
     @Bean
     PageInfo pageInfo(BuildInfo build, RuntimeInfo runtime, DashboardProperties props) {
         return new PageInfo(build, runtime, props.zone());
+    }
+
+    /** The SSE connections of this sse-app ({@code GET /events}), and their status ({@code POST /}). */
+    @Bean
+    SseSessions sseSessions() {
+        return new SseSessions(java.time.Clock.systemUTC());
     }
 
     @Bean
