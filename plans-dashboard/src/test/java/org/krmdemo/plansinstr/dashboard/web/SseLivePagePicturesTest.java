@@ -14,7 +14,6 @@ import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
-import org.openqa.selenium.support.ui.WebDriverWait;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.beans.factory.annotation.Value;
 
@@ -97,7 +96,11 @@ class SseLivePagePicturesTest {
                 "width", screen.width, "height", screen.height, "deviceScaleFactor", screen.scale,
                 "mobile", screen.mobile));
         chrome.get("http://localhost:" + port + "/#" + view.id());
-        new WebDriverWait(chrome, Duration.ofSeconds(20)).until(d -> live(view));
+        long until = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (!live(view)) {
+            assertTrue(System.nanoTime() < until, view + ": no live data in 20 s");
+            sleep(100);
+        }
         sleep(1500);   // a few clock ticks: the bars have grown and the transitions have ended
 
         // the picture first, so a failed check below still has one: the whole page, as tall as its content
