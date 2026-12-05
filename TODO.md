@@ -44,7 +44,7 @@ open; `scripts/dashboard-wake-up.sh` (or the workflow `dashboard-wake-up`, or th
 Next:
 - Debug the layout live (the point of the hollow mock).
 - **The layout of the plans-table views** (Main, Amount-Scale, Time-Line; the State-chart is a diagram), agreed on
-  4 Dec 2026, not built yet. The spec, with the source of every value: [docs/model-spec.md](docs/model-spec.md) §6.
+  4 Dec 2026, not built yet. The spec, with the source of every value: [plans-core/docs/model-spec.md](plans-core/docs/model-spec.md) §6.
   - **All executions, no paging**: every plan execution is a row of every plans-table view. Drop the
     `keep-executed` cap (60) of `ExecutionBoard`, and the Time-Line's one lane per plan.
   - **No titles** anywhere (`PlanRef.title` goes).

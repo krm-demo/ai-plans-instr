@@ -13,6 +13,9 @@ redeployed on every push to `main` that touches it; see [plans-dashboard/README.
 Asleep after an hour without visitors: wake it up with `scripts/dashboard-wake-up.sh` or the workflow
 `dashboard-wake-up` ([scripts/README.md](scripts/README.md), with how to install `gh`).
 
+**The domain** (cash sweep, and how plans are scheduled and executed): [plans-core/docs/domain.md](plans-core/docs/domain.md);
+the model property by property: [plans-core/docs/model-spec.md](plans-core/docs/model-spec.md).
+
 ## Reports of the latest build of `main`
 
 Every pull request and every push to `main` runs [`build`](.github/workflows/build.yml): tests, coverage and JavaDoc
@@ -38,6 +41,7 @@ plans-core/                     the library (goes to Maven Central), org.krmdemo
   model/enums/                  PlanType, PlanStatus, AuditStatus
   model/events/                 AuditEvent, UnknownAuditEvent
   persistence/UuidV7Generator   time-ordered ids
+  docs/                         domain.md (the domain), model-spec.md (the model), audit-status/ (the state machine)
   persistence/jdbc/             Postgres (Spring JdbcClient, no JPA):
     VersionedEntity             the envelope of every stored row: id, version, lastUpdatedAt,
                                 lastUpdatedReason, payload
@@ -75,8 +79,6 @@ scripts/                        dashboard-wake-up.sh, dashboard-go-sleep.sh (thr
 DEPLOY.md                       step by step guide
 LICENSE                         Apache License 2.0
 TODO.md                         what is open: decisions and next steps
-docs/model-spec.md             the model: PlanInstructions, PlanExecution, AuditEvent, AuditStatus; who writes what,
-                                where the dashboard shows it
 docs/test-pages.md             test pages (GitHub Pages) and badges for any repo with JUnit or Jest
 docs/jbang-cli.md               the JBang command line (parked)
 docs/archive.md                 work kept on archive/* branches, not merged, and why
