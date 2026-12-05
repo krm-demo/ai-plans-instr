@@ -154,3 +154,16 @@ Without the variable the workflow runs only the local databases. Optional: `MANU
 ```
 
 `restInfo` is set by the server on every save. The values above are only an example.
+
+## Build
+
+A JDK 21 or newer and Maven. No database, no Docker, no AWS: the Postgres of the tests is an embedded one.
+
+```bash
+git clone https://github.com/krm-demo/ai-plans-instr.git && cd ai-plans-instr
+mvn verify                                        # all five modules: compile, tests, coverage (about two minutes)
+mvn -pl plans-core verify                         # one module (-am: with the modules it depends on)
+mvn -pl plans-dashboard -am spring-boot:run       # the dashboard on http://localhost:8080/
+```
+
+More (one test class, plans-math pictures, the reports as on GitHub Pages, the manual tests): [docs/build.md](docs/build.md).
